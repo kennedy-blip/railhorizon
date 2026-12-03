@@ -10,7 +10,7 @@ import { createSimulation } from '../engines/railSimulation.js';
 import { createMissionRuntime, MISSIONS, missionById } from '../engines/railMissions.js';
 import { RailRenderer } from '../engines/railRenderer.js';
 import { CameraRig, CAMERA_MODES } from '../engines/railCamera.js';
-import { TRAINS, VEHICLES, FREIGHT_CARS, CONSIST_RULES, defaultConsist, buildConsist, validateConsist } from '../engines/railRollingStock.js';
+import { TRAINS, VEHICLES, FREIGHT_CARS, CONSIST_RULES, LOCO_IDS, defaultConsist, buildConsist, validateConsist } from '../engines/railRollingStock.js';
 import { WEATHER_PRESETS, ReplayRecorder, sampleReplay, buildForgeRoute, encodeRouteCode, decodeRouteCode, projectOnEdge, edgeFrame } from '../engines/routeBuilderReplayEngine.js';
 import { audio } from '../services/audioEngine.js';
 import { useSettings } from './useSettings.js';
