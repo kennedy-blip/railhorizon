@@ -15,7 +15,7 @@
  *   Java runtime   PyPI jdk4py                       (only when no JDK / JRE is installed)
  *
  *   node scripts/bundle-apk.mjs [--version 1.0.0] [--version-code 1] [--skip-web]
- *                               [--tools <dir>] [--keystore <file>] [--out <apk>] [--debug]
+ *                               [--tools <dir>] [--keystore <file>] [--out <apk>] [--debug] [--no-site-copy]
  *
  * Signing key: android/keystore/railhorizon-release.jks (created on first use, never committed).
  * Its password comes from RAILHORIZON_KS_PASS or android/keystore/keystore.properties.
@@ -288,7 +288,7 @@ function copyTree(src, dst) {
   mkdirSync(dst, { recursive: true });
   for (const n of readdirSync(src, { withFileTypes: true })) {
     if (n.isDirectory()) copyTree(join(src, n.name), join(dst, n.name));
-    else copyFileSync(join(src, n.name), join(dst, n.name));
+    else if (!/\.apk$/i.test(n.name)) copyFileSync(join(src, n.name), join(dst, n.name)); // never nest an APK in the APK
   }
 }
 function walk(dir, out = []) {
@@ -384,3 +384,9 @@ log(`  signature: ${schemes.join(', ')}`);
 log(`  signer: ${verify.split('\n').find((l) => /certificate DN/.test(l))?.trim() ?? ''}`);
 log(`  sha256: ${sha}`);
 void manifest;
+if (!flag('no-site-copy')) {
+  // the deployed site serves the signed APK from public/, so the one-tap button always matches this build
+  mkdirSync(join(root, 'public'), { recursive: true });
+  copyFileSync(outFile, join(root, 'public/rail-horizon.apk'));
+  log(`  published to public/rail-horizon.apk (commit it to ship this build on the web)`);
+}

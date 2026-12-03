@@ -9,11 +9,12 @@ Vue 3 + Vite, a WebGL2 renderer written for this project (no 3D engine), plain J
 
 | | |
 |---|---|
-| Android app (APK) | [rail-horizon.apk](https://github.com/kennedy-blip/railhorizon/releases/latest/download/rail-horizon.apk) — one tap, no store |
+| Android app (APK) | [rail-horizon.apk](https://github.com/kennedy-blip/railhorizon/raw/v1.0.0/public/rail-horizon.apk) — one tap, no store |
 | Releases | <https://github.com/kennedy-blip/railhorizon/releases> |
 
 The main menu has a **Download Android app** button that starts the APK download. The same link is
-available as a short URL: `/download` on the web app.
+available as a short URL: `/download` on the web app. The signed APK is published next to the web
+app (`public/rail-horizon.apk`, served as `/rail-horizon.apk`).
 
 ## Run it
 
@@ -80,7 +81,8 @@ and `apksigner`. It uses an Android SDK when `ANDROID_HOME` is set and otherwise
 into `.android-tools/` on first use (aapt2 and the platform stubs from npm, a Java runtime from
 PyPI when no JDK is installed). The release is signed with `android/keystore/railhorizon-release.jks`,
 created on the first build; the key and its password file are git-ignored — back them up, because
-every update has to be signed with the same key.
+every update has to be signed with the same key. The signed build is also written to
+`public/rail-horizon.apk`; commit it so the deployed site serves the same APK the menu links to.
 
 Requirements: Android 8.0 (API 26) or newer, OpenGL ES 3.0. To install from the browser, allow
 "install unknown apps" for the browser when Android asks.
