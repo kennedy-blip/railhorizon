@@ -18,7 +18,7 @@ const VERBOSE = process.argv.includes('--verbose');
 const TRACE = (process.argv.find((x) => x.startsWith('--trace=')) ?? '').slice(8) || null;
 const DT = 1 / 60;
 /** Full-service deceleration on level track (m/s²), measured with scripts/verify-missions.mjs --calibrate. */
-const DECEL = { shinkansen: 0.9, titan: 0.49, alpen: 0.82, vista: 0.52 };
+const DECEL = { shinkansen: 0.9, titan: 0.49, alpen: 0.82, vista: 0.52, aero: 0.87, zephyr: 0.79 };
 const LEAD = 2.0; // s — brake pipe + cylinder build-up that the stopping curve has to allow for
 const MARGIN = 3; // m — aim this far short of the marker
 

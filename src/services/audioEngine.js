@@ -305,6 +305,20 @@ export class AudioEngine {
     this._tone(392, 0.3, { level: 0.14, type: 'triangle' });
     this._tone(261.6, 0.6, { level: 0.14, type: 'triangle', delay: 0.24 });
   }
+
+  /** Control-centre announcement: radio chime followed by a synth-voice pattern. */
+  announce() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    // radio chime (two-tone beep)
+    this._tone(988, 0.08, { level: 0.14, bus: 'ui' });
+    this._tone(1318.5, 0.1, { level: 0.14, delay: 0.07, bus: 'ui' });
+    // synth voice: formant-like tone sequence suggesting a spoken line
+    const v = 0.11;
+    [196, 294, 246, 330, 262, 220].forEach((f, i) => {
+      this._tone(f, 0.13, { level: v, delay: 0.22 + i * 0.11, type: 'square', bus: 'ui' });
+    });
+  }
 }
 
 export const audio = new AudioEngine();

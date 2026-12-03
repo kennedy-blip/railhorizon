@@ -460,11 +460,9 @@ function buildStations(network, terrain) {
         const b = [c0[0] + fw[0] * hw, y0 + f.y, c0[2] + fw[2] * hw];
         const c2 = [b[0], y1 + f.y, b[2]];
         const d = [a[0], y1 + f.y, a[2]];
-        const row = network.stations.indexOf(st);
-        const v0 = row / 5;
-        const v1 = (row + 1) / 5;
-        signs.face(a, b, c2, d, COL.white, 0, [0, v1, 1, v1, 1, v0, 0, v0]);
-        signs.face(b, a, d, c2, COL.white, 0, [0, v1, 1, v1, 1, v0, 0, v0]);
+        const [u0, v0, u1, v1] = signCell(network, st);
+        signs.face(a, b, c2, d, COL.white, 0, [u0, v1, u1, v1, u1, v0, u0, v0]);
+        signs.face(b, a, d, c2, COL.white, 0, [u0, v1, u1, v1, u1, v0, u0, v0]);
         boards.push({ x: c0[0], z: c0[2], station: st.id });
       }
       platforms.push({ station: st.id, lat0, lat1, walk: pf.walk, sA, sB, edge: st.edge, y: mid.y });
@@ -670,25 +668,150 @@ function buildSignals(network) {
   return { masts: new Float32Array(masts), boards: new Float32Array(boards), heads: new Float32Array(heads), ids };
 }
 
+// ── biome scenery props & wildlife ───────────────────────────────────────
+
+const WILDLIFE = {
+  gull:   { kind: 'bird', color: [0.84, 0.88, 0.92], size: [0.55, 0.28, 0.55] },
+  heron:  { kind: 'bird', color: [0.60, 0.64, 0.68], size: [0.85, 0.42, 0.85] },
+  camel:  { kind: 'quad', color: [0.86, 0.74, 0.60], size: [1.05, 1.05, 2.2] },
+  scorpion: { kind: 'quad', color: [0.52, 0.46, 0.40], size: [0.5, 0.24, 0.85] },
+  ibex:   { kind: 'quad', color: [0.60, 0.50, 0.42], size: [0.8, 1.0, 1.6] },
+  elk:    { kind: 'quad', color: [0.54, 0.46, 0.38], size: [1.0, 1.1, 2.0] },
+};
+
+const BIOME_WILDLIFE = {
+  0: ['gull'],
+  1: ['gull', 'heron'],
+  2: ['camel', 'scorpion'],
+  3: ['ibex', 'elk'],
+};
+
+function buildBiomeProps(network, terrain) {
+  const props = [];
+  const animalData = [];
+  const animalList = [];
+  let aid = 0;
+
+  for (const e of network.edgeList) {
+    if (e.kind === 'yard') continue;
+    for (let s = 40; s < e.length - 40; s += 55) {
+      const f = edgeFrame(e, s, {});
+      const hl = Math.hypot(f.tx, f.tz) || 1;
+      const tx = f.tx / hl, tz = f.tz / hl;
+      const rx = -f.rz, rz = f.rx;
+
+      const w = [0, 0, 0, 0];
+      terrain.biomeWeights(f.x, f.z, w);
+      let biome = 0, bw = 0;
+      for (let b = 0; b < 4; b++) if (w[b] > bw) { bw = w[b]; biome = b; }
+      const h = terrain.height(f.x, f.z);
+      if (h < 1.5 || h > 240) continue;
+
+      // ── static biome props (rock / scrub / flowers) ──
+      const nProp = 1 + Math.floor(hash(aid * 2.1) * 2);
+      for (let p = 0; p < nProp; p++) {
+        const off = (hash(aid * 5.3 + p) - 0.5) * 45;
+        const lat = (hash(aid * 8.1 + p) - 0.5) * 30;
+        const px = f.x + tx * off + f.rx * lat;
+        const pz = f.z + tz * off + f.rz * lat;
+        const ph = terrain.height(px, pz);
+        if (ph < 1.2 || ph > 240) continue;
+        const nrm = {};
+        terrain.normal(px, pz, nrm, 3);
+        if (nrm.y < 0.72) continue;
+        const q = terrain.trackQuery(px, pz, {});
+        if (q.hit && q.d < 12) continue;
+        const sc = 0.55 + 0.9 * hash(aid * 11.7 + p);
+        const tone = 0.4 + 0.35 * hash(aid * 14.9 + p);
+        const snow = Math.min(1, Math.max(0, (ph - 150) / 60));
+        inst(props, px, ph - 0.35, pz, hash(aid * 27.1) * 6.28, sc, 0.5 * sc, sc,
+          tone + (1 - tone) * snow, tone + (1 - tone) * snow, tone + (1 - tone) * snow, aid * 100 + p);
+      }
+
+      // ── wildlife ──
+      const kinds = BIOME_WILDLIFE[biome];
+      if (kinds && hash(aid * 3.7) > 0.70) {
+        const kind = kinds[Math.floor(hash(aid * 15.3) * kinds.length)];
+        const spec = WILDLIFE[kind];
+        const off = (hash(aid * 4.9) - 0.5) * 55;
+        const lat = 16 + 14 * hash(aid * 6.7);
+        const ax = f.x + tx * off + f.rx * lat;
+        const az = f.z + tz * off + f.rz * lat;
+        const ah = terrain.height(ax, az);
+        if (ah < 1.2 || ah > 240) continue;
+        const q = terrain.trackQuery(ax, az, {});
+        if (q.hit && q.d < 16) continue;
+        const yaw = hash(aid * 21.1) * 6.28;
+        animalList.push({
+          id: aid++, x: ax, y: ah, z: az, kind, yaw,
+          speed: 0.5 + hash(aid * 2.3) * 1.2, wander: hash(aid * 33.7) * 6.28,
+        });
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        const sx = spec.size[0], sy = spec.size[1], sz = spec.size[2];
+        const [r, g, b] = spec.color;
+        animalData.push(c * sx, 0, -s * sx, 0, 0, sy, 0, 0, s * sz, 0, c * sz, 0, ax, ah, az, 1, r, g, b, aid);
+      }
+    }
+  }
+  return { props: new Float32Array(props), animals: animalList, data: new Float32Array(animalData) };
+}
+
+function updateAnimals(animals, data, dt, terrain) {
+  for (let i = 0; i < animals.length; i++) {
+    const a = animals[i];
+    const o = i * 20;
+    a.wander += (hash(a.id * 7.1 + i) - 0.5) * 1.5 * dt;
+    const sp = a.speed * (0.7 + 0.6 * Math.sin(a.wander));
+    const dx = Math.cos(a.yaw + a.wander * 0.3) * sp * dt;
+    const dz = Math.sin(a.yaw + a.wander * 0.3) * sp * dt;
+    let nx = a.x + dx, nz = a.z + dz;
+    const nh = terrain.height(nx, nz);
+    if (nh < 1.0 || nh > 245) { a.yaw += 3.14; continue; }
+    const q = terrain.trackQuery(nx, nz, {});
+    if (q.hit && q.d < 14) { a.yaw += 1.0; continue; }
+    a.x = nx; a.z = nz; a.y = nh;
+    a.yaw += (hash(a.id * 13.1 + i) - 0.5) * 0.8 * dt;
+    const spec = WILDLIFE[a.kind];
+    const c = Math.cos(a.yaw), s = Math.sin(a.yaw);
+    const sx = spec.size[0], sy = spec.size[1], sz = spec.size[2];
+    data[o] = c * sx; data[o + 1] = 0; data[o + 2] = -s * sx; data[o + 3] = 0;
+    data[o + 4] = 0; data[o + 5] = sy; data[o + 6] = 0; data[o + 7] = 0;
+    data[o + 8] = s * sz; data[o + 9] = 0; data[o + 10] = c * sz; data[o + 11] = 0;
+    data[o + 12] = a.x; data[o + 13] = a.y; data[o + 14] = a.z; data[o + 15] = 1;
+  }
+}
+
+// Station name atlas: 512×128 px cells in two columns (any number of stations).
+const SIGN_COLS = 2;
+const signRows = (network) => Math.max(1, Math.ceil(network.stations.length / SIGN_COLS));
+function signCell(network, st) {
+  const i = Math.max(0, network.stations.indexOf(st));
+  const rows = signRows(network);
+  const col = i % SIGN_COLS;
+  const row = Math.floor(i / SIGN_COLS);
+  return [col / SIGN_COLS, row / rows, (col + 1) / SIGN_COLS, (row + 1) / rows];
+}
 /** Station name atlas drawn with the 2D canvas API (browser only). */
 function buildSignAtlas(network) {
+  const rows = signRows(network);
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 320;
+  canvas.width = 512 * SIGN_COLS;
+  canvas.height = 128 * rows;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#0b1220';
-  ctx.fillRect(0, 0, 512, 320);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   network.stations.forEach((st, i) => {
-    const y = i * 64;
+    const x = (i % SIGN_COLS) * 512;
+    const y = Math.floor(i / SIGN_COLS) * 128;
     ctx.fillStyle = '#101a30';
-    ctx.fillRect(0, y, 512, 64);
+    ctx.fillRect(x, y, 512, 128);
     ctx.fillStyle = '#00e5ff';
-    ctx.fillRect(0, y + 2, 512, 3);
+    ctx.fillRect(x, y + 4, 512, 6);
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '600 30px "Segoe UI", "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText(st.name.toUpperCase(), 256, y + 34, 480);
+    ctx.font = '600 46px "Segoe UI", "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText(st.name.toUpperCase(), x + 256, y + 72, 476);
   });
   return canvas;
 }
@@ -716,6 +839,7 @@ export function buildWorld(gl, network, terrain) {
   const city = buildCity(network, terrain);
   const trees = buildTrees(network, terrain);
   const signals = buildSignals(network);
+  const biome = buildBiomeProps(network, terrain);
   const box = unitBox(0.5);
   const cone = unitCone();
   // instanced scenery meshes with their static instance records (20 floats each: mat4 + tint)
@@ -725,8 +849,12 @@ export function buildWorld(gl, network, terrain) {
     [GpuMesh.from(gl, cone), trees],
     [GpuMesh.from(gl, box), signals.masts],
     [GpuMesh.from(gl, unitBox(-0.5)), signals.boards],
+    [GpuMesh.from(gl, box), biome.props],
   ];
   for (const [mesh, inst] of instanced) mesh.setInstances(inst, 20, gl.STATIC_DRAW);
+  // wildlife: dynamic per-frame instances (box mesh, DYNAMIC_DRAW)
+  const animalMesh = GpuMesh.from(gl, box, gl.DYNAMIC_DRAW);
+  animalMesh.setInstances(biome.data, 20, gl.DYNAMIC_DRAW);
   const water = GpuMesh.from(gl, { pos: new Float32Array([-70000, 0, -70000, 70000, 0, -70000, 70000, 0, 70000, -70000, 0, 70000]), index: new Uint16Array([0, 2, 1, 0, 3, 2]) });
   const stats = {
     trackVertices: track.vertices,
@@ -755,8 +883,67 @@ export function buildWorld(gl, network, terrain) {
       ids: signals.ids,
       base: signals.heads,
     },
+    biomeProps: { mesh: instanced[5][0], inst: biome.props },
+    animals: { mesh: animalMesh, list: biome.animals, data: biome.data },
+    stationPassengers: (() => {
+      const p = buildStationPassengers(network, terrain);
+      const m = GpuMesh.from(gl, unitBox(0.5), gl.DYNAMIC_DRAW);
+      m.setInstances(p.data, 20, gl.DYNAMIC_DRAW);
+      return { mesh: m, groups: p.stations, data: p.data };
+    })(),
     water,
     portals: structures.portals,
     stats,
   };
+}
+
+export { updateAnimals, updateStationPassengers };
+
+// ── station passenger figures ────────────────────────────────────────────
+
+function buildStationPassengers(network, terrain) {
+  const data = [];
+  const stationGroups = [];
+
+  for (const st of network.stations) {
+    const e = network.edges[st.edge];
+    const sA = st.s0;
+    const sB = st.s0 + st.length;
+    const offset = data.length / 20;
+    let count = 0;
+
+    for (const pf of st.platforms) {
+      const lat = (pf.lat0 + pf.lat1) / 2;
+      const nFrames = Math.max(2, Math.ceil((sB - sA) / 12));
+      for (let i = 0; i < nFrames; i++) {
+        const s = sA + (sB - sA) * i / (nFrames - 1);
+        const f = edgeFrame(e, s, {});
+        const top = 1.15;
+        const px = f.x + f.rx * lat;
+        const py = f.y + top;
+        const pz = f.z + f.rz * lat;
+        const gh = terrain.height(px, pz);
+        if (gh < 0 || Math.abs(gh - f.y) > 3) continue;
+        const yaw = Math.atan2(f.tx, f.tz);
+        inst(data, px, py, pz, yaw, 0.4, 1.7, 0.4, 0.72, 0.78, 0.82, st.id.charCodeAt(0) + count);
+        count++;
+      }
+    }
+    stationGroups.push({ stationId: st.id, offset, count });
+  }
+  return { data: new Float32Array(data), stations: stationGroups };
+}
+
+function updateStationPassengers(groups, data, sim) {
+  for (const g of groups) {
+    const waiting = sim.stationPassengers.get(g.stationId) ?? 0;
+    const visible = Math.min(waiting, g.count);
+    for (let i = 0; i < g.count; i++) {
+      const o = (g.offset + i) * 20;
+      const show = i < visible ? 1 : 0;
+      data[o + 0] *= show;
+      data[o + 5] *= show;
+      data[o + 10] *= show;
+    }
+  }
 }

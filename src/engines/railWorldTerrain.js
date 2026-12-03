@@ -146,6 +146,8 @@ export function createTerrain(network) {
     [J.harborW - 30, J.harborE + 30],
     [J.coastW - 30, J.coastE + 30],
     [J.summitW - 30, J.summitE + 30],
+    // halts without a station loop: widen the formation along their platforms
+    ...network.stations.filter((st) => st.edge.startsWith('main_') && !st.tracks.some((id) => network.edges[id].kind === 'siding')).map((st) => [st.sMain - st.length - 40, st.sMain + 40]),
   ];
   const key = (ix, iz) => ix * 73856093 + iz * 19349663;
   const pushSample = (e, i, via = 0, ids = null) => {
@@ -346,6 +348,56 @@ export function createTerrain(network) {
     }
     return { x0: x0 - 260, x1: x1 + 260, z0: z0 - 260, z1: z1 + 260 };
   })();
+  // the Desert Line crosses mesa country on a cleared corridor (distance field on a 100 m grid)
+  const corridor = (() => {
+    const e = network.edges.desert_line;
+    if (!e) return null;
+    const CELL = 100;
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let z0 = Infinity;
+    let z1 = -Infinity;
+    for (let i = 0; i < e.n; i++) {
+      x0 = Math.min(x0, e.x[i]);
+      x1 = Math.max(x1, e.x[i]);
+      z0 = Math.min(z0, e.z[i]);
+      z1 = Math.max(z1, e.z[i]);
+    }
+    x0 -= 700;
+    z0 -= 700;
+    x1 += 700;
+    z1 += 700;
+    const nx = Math.ceil((x1 - x0) / CELL) + 1;
+    const nz = Math.ceil((z1 - z0) / CELL) + 1;
+    const d = new Float32Array(nx * nz);
+    for (let iz = 0; iz < nz; iz++) {
+      for (let ix = 0; ix < nx; ix++) {
+        const px = x0 + ix * CELL;
+        const pz = z0 + iz * CELL;
+        let best = Infinity;
+        for (let i = 0; i < e.n; i += 3) {
+          const dd = (e.x[i] - px) ** 2 + (e.z[i] - pz) ** 2;
+          if (dd < best) best = dd;
+        }
+        d[iz * nx + ix] = Math.sqrt(best);
+      }
+    }
+    return { x0, z0, CELL, nx, nz, d };
+  })();
+  function corridorMask(x, z) {
+    if (!corridor) return 0;
+    const fx = (x - corridor.x0) / corridor.CELL;
+    const fz = (z - corridor.z0) / corridor.CELL;
+    if (fx < 0 || fz < 0 || fx >= corridor.nx - 1 || fz >= corridor.nz - 1) return 0;
+    const ix = Math.floor(fx);
+    const iz = Math.floor(fz);
+    const tx = fx - ix;
+    const tz = fz - iz;
+    const { d, nx } = corridor;
+    const a = d[iz * nx + ix] * (1 - tx) + d[iz * nx + ix + 1] * tx;
+    const b = d[(iz + 1) * nx + ix] * (1 - tx) + d[(iz + 1) * nx + ix + 1] * tx;
+    return 1 - smoothstep(160, 520, a * (1 - tz) + b * tz);
+  }
   function yardMask(x, z) {
     const m = 260;
     return (
@@ -374,8 +426,8 @@ export function createTerrain(network) {
     const m = fbm(x / 1150, z / 1150, 4);
     const mesa = smoothstep(0.06, 0.17, m) * 96 + smoothstep(0.36, 0.44, m) * 46;
     const dunes = 3.2 * fbm(x / 260, z / 260, 3);
-    // mesas may swallow the line (slot-canyon cuttings) — but never the freight yard
-    const open = 1 - yardMask(x, z);
+    // mesas may swallow the line (slot-canyon cuttings) — but never the freight yard or the Desert Line corridor
+    const open = (1 - yardMask(x, z)) * (1 - corridorMask(x, z));
     let h = yT + 4.5 + mesa * smoothstep(-60, 50, rho) * open + dunes * smoothstep(30, 320, Math.abs(rho));
     if (rho < 0) h = lerp(h, 46, smoothstep(900, 4300, -rho) * 0.8);
     else h = lerp(h, 118, smoothstep(2500, 9000, rho) * 0.7);

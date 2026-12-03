@@ -48,6 +48,8 @@ function veh(v) {
 const SX_PAINT = { body: '#f3f6fb', stripe: '#00b4ff', roof: '#aab4c2', under: '#1c2330', win: [1.82, 2.62], stripeY: [1.18, 1.52], roofY: 3.2, underY: 0.62 };
 const ALPEN_PAINT = { body: '#b91c1c', stripe: '#f5f5f0', roof: '#5a6068', under: '#17191d', win: [1.95, 2.8], stripeY: [1.25, 1.5], roofY: 3.35, underY: 0.75 };
 const VISTA_PAINT = { body: '#1f4d3a', stripe: '#e8c36a', roof: '#3a3f45', under: '#141414', win: [1.95, 2.8], stripeY: [1.3, 1.48], roofY: 3.35, underY: 0.78 };
+const AERO_PAINT = { body: '#f8fafc', stripe: '#f97316', roof: '#94a3b8', under: '#1e293b', win: [1.82, 2.62], stripeY: [1.18, 1.52], roofY: 3.2, underY: 0.62 };
+const ZEPHYR_PAINT = { body: '#e9d8a6', stripe: '#0f766e', roof: '#8a8f98', under: '#1b1b1b', win: [1.95, 2.8], stripeY: [1.3, 1.48], roofY: 3.35, underY: 0.78 };
 
 export const VEHICLES = Object.freeze({
   // ── Shinkansen-X high-speed EMU ────────────────────────────────────────────
@@ -134,6 +136,30 @@ export const VEHICLES = Object.freeze({
     length: 21, massT: 44, brakeKind: 'iron', decel: 0.8, davis: { a: 1.6, b: 0.03, c: 0.055 },
     width: 2.95, height: 4.6, paint: VISTA_PAINT, seats: 30,
   }),
+  // ── Aero Express airport EMU (Skyport Line) ────────────────────────────────
+  aero_cab: veh({
+    code: 'E', id: 'aero_cab', name: 'Aero Express Cab Car', shape: 'bulletCab', kind: 'cab',
+    length: 26, massT: 50, powered: true, adhesiveT: 40, powerKw: 1100, tractiveKn: 55,
+    electric: true, brakeKind: 'disc', decel: 1.3, davis: { a: 1.3, b: 0.02, c: 0.06 },
+    width: 3.36, height: 3.65, paint: AERO_PAINT, sound: 'emu', seats: 40,
+  }),
+  aero_car: veh({
+    code: 'F', id: 'aero_car', name: 'Aero Express Coach', shape: 'bulletCar', kind: 'coach',
+    length: 24, massT: 46, electric: true, brakeKind: 'disc', decel: 1.3,
+    davis: { a: 1.3, b: 0.02, c: 0.06 }, width: 3.36, height: 3.65, paint: AERO_PAINT, seats: 64,
+  }),
+  // ── Desert Zephyr streamliner (Desert Line) ────────────────────────────────
+  zephyr_loco: veh({
+    code: 'Z', id: 'zephyr_loco', name: 'Zephyr Electric', shape: 'locoElectric', kind: 'loco',
+    length: 18.5, massT: 80, powered: true, adhesiveT: 80, powerKw: 3200, tractiveKn: 220,
+    electric: true, brakeKind: 'disc', decel: 1.25, davis: { a: 1.7, b: 0.025, c: 0.1 },
+    width: 3.0, height: 4.2, tint: '#d97706', sound: 'electric', bogieOffset: 5.4,
+  }),
+  zephyr_coach: veh({
+    code: 'Y', id: 'zephyr_coach', name: 'Zephyr Parlour Coach', shape: 'coach', kind: 'coach',
+    length: 23, massT: 42, electric: true, brakeKind: 'disc', decel: 1.15,
+    davis: { a: 1.5, b: 0.025, c: 0.05 }, width: 2.95, height: 4.0, paint: ZEPHYR_PAINT, seats: 44,
+  }),
 });
 
 export const FREIGHT_CARS = Object.freeze(['tanker', 'hopper', 'boxcar', 'intermodal', 'gondola']);
@@ -158,6 +184,16 @@ export const TRAINS = Object.freeze({
     id: 'vista', name: 'Vista-Alpine Panorama', model: '4-6-2 Pacific', kind: 'steam', maxKmh: 120,
     blurb: 'Heritage steam special · 1.5 MW · sand for grip',
     autoHold: false, tractionControl: false, color: '#34d399', fare: 0.36,
+  },
+  aero: {
+    id: 'aero', name: 'Aero Express', model: 'Aero-200', kind: 'emu', maxKmh: 200,
+    blurb: '200 km/h airport express EMU · luggage racks · Skyport Line',
+    autoHold: true, tractionControl: true, color: '#fb923c', fare: 0.38,
+  },
+  zephyr: {
+    id: 'zephyr', name: 'Desert Zephyr', model: 'Zephyr-3200', kind: 'loco', maxKmh: 140,
+    blurb: '3.2 MW desert streamliner · sand-coloured parlour coaches',
+    autoHold: true, tractionControl: true, color: '#eab308', fare: 0.33,
   },
 });
 
@@ -184,13 +220,18 @@ export const CONSIST_RULES = Object.freeze({
     for (let i = 0; i < n; i++) out.push(i === Math.floor(n / 2) ? 'vista_dome' : 'vista_coach');
     return out;
   } },
+  aero: { min: 3, max: 6, label: 'Aero Express set length', build: (n) => ['aero_cab', ...Array.from({ length: n }, () => 'aero_car'), 'aero_cab'] },
+  zephyr: { min: 3, max: 6, label: 'Zephyr coaches', build: (n) => ['zephyr_loco', ...Array.from({ length: n }, () => 'zephyr_coach')] },
 });
+
+/** Vehicles that are not counted as cars by the set-up screen. */
+export const LOCO_IDS = Object.freeze(['titan', 'alpen4449', 'zephyr_loco', 'vista_steam', 'vista_tender']);
 
 /** Default consist for a train id (array of vehicle ids). */
 export function defaultConsist(trainId, opts = {}) {
   const rule = CONSIST_RULES[trainId];
   if (!rule) throw new Error(`Unknown train "${trainId}"`);
-  const n = opts.count ?? Math.min(rule.max, Math.max(rule.min, trainId === 'titan' ? 10 : trainId === 'shinkansen' ? 8 : trainId === 'alpen' ? 5 : 4));
+  const n = opts.count ?? Math.min(rule.max, Math.max(rule.min, trainId === 'titan' ? 10 : trainId === 'shinkansen' ? 8 : trainId === 'alpen' ? 5 : trainId === 'titan' ? 10 : 4));
   return rule.build(n, opts);
 }
 
@@ -228,7 +269,7 @@ export function validateConsist(trainId, ids) {
   const rule = CONSIST_RULES[trainId];
   const problems = [];
   if (!rule) return ['Unknown train'];
-  const locoIds = { shinkansen: ['sx9_cab'], titan: ['titan'], alpen: ['alpen4449'], vista: ['vista_steam'] }[trainId] ?? [];
+  const locoIds = { shinkansen: ['sx9_cab'], titan: ['titan'], alpen: ['alpen4449'], vista: ['vista_steam'], aero: ['aero_cab'], zephyr: ['zephyr_loco'] }[trainId] ?? [];
   const cars = ids.filter((id) => !locoIds.includes(id) && id !== 'vista_tender');
   const locos = ids.filter((id) => locoIds.includes(id)).length;
   if (ids.some((id) => !VEHICLES[id])) problems.push('Unknown vehicle in consist');

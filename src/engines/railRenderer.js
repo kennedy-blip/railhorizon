@@ -7,7 +7,7 @@
  */
 import { Program, GpuMesh, m4, Frustum, registerShaderChunk, createTexture } from './railGlCore.js';
 import { TerrainTiles } from './railTerrainTiles.js';
-import { buildWorld } from './railWorldMeshes.js';
+import { buildWorld, updateAnimals, updateStationPassengers } from './railWorldMeshes.js';
 import { vehicleMeshData, paintUniforms } from './railTrainMeshes.js';
 import { vehicleBasis } from './railCamera.js';
 import { Particles, SPRITE_STRIDE } from './railParticles.js';
@@ -45,6 +45,46 @@ const TMP = [0, 0, 0];
 const XA = [0, 0, 0];
 const YA = [0, 0, 0];
 const ZA = [0, 0, 0];
+
+/** Simple unit cube centred at origin, sitting on y=0 (baseY = half height). */
+function unitBox(baseY = 0.5) {
+  const h = baseY;
+  const p = new Float32Array([
+    -h, -h, -h,  h, -h, -h,  h,  h, -h, -h,  h, -h,
+    -h, -h,  h,  h, -h,  h,  h,  h,  h, -h,  h,  h,
+    -h,  h, -h,  h,  h, -h,  h,  h,  h, -h,  h,  h,
+    -h, -h, -h, -h,  h, -h, -h,  h,  h, -h, -h,  h,
+     h, -h, -h,  h,  h, -h,  h,  h,  h,  h, -h,  h,
+    -h, -h, -h, -h, -h,  h,  h, -h,  h,  h, -h, -h,
+  ]);
+  const n = new Float32Array([
+     0, 0, -1,  0, 0, -1,  0, 0, -1,  0, 0, -1,
+     0, 0,  1,  0, 0,  1,  0, 0,  1,  0, 0,  1,
+     0, 1,  0,  0, 1,  0,  0, 1,  0,  0, 1,  0,
+     0,-1,  0,  0,-1,  0,  0,-1,  0,  0,-1,  0,
+    -1, 0,  0, -1, 0,  0, -1, 0,  0, -1, 0,  0,
+     1, 0,  0,  1, 0,  0,  1, 0,  0,  1, 0,  0,
+  ]);
+  const c = new Float32Array(24 * 4);
+  for (let i = 0; i < 24; i++) { c[i * 4] = 200; c[i * 4 + 1] = 200; c[i * 4 + 2] = 200; c[i * 4 + 3] = 255; }
+  const uv = new Float32Array([
+    0,1, 1,1, 1,0, 0,0,
+    0,1, 1,1, 1,0, 0,0,
+    0,1, 1,1, 1,0, 0,0,
+    0,1, 1,1, 1,0, 0,0,
+    0,1, 1,1, 1,0, 0,0,
+    0,1, 1,1, 1,0, 0,0,
+  ]);
+  const idx = new Uint16Array([
+    0,1,2, 0,2,3,
+    4,5,6, 4,6,7,
+    8,9,10, 8,10,11,
+    12,13,14, 12,14,15,
+    16,17,18, 16,18,19,
+    20,21,22, 20,22,23,
+  ]);
+  return { pos: p, normal: n, color: c, uv: uv, index: idx };
+}
 
 export class RailRenderer {
   constructor(canvas, { network, terrain, quality = 'medium', preserveDrawingBuffer = false } = {}) {
@@ -470,6 +510,35 @@ export class RailRenderer {
         stats.calls++;
         stats.tris += mesh.triangles;
         stats.vehicles++;
+
+        // ── moving passengers inside coaches ──
+        if ((spec.kind === 'coach' || spec.kind === 'emu') && spec.seats) {
+          const nPass = Math.min(spec.seats / 4, 8); // up to 8 visible passengers per coach
+          const pi2 = this.prog.litInstanced.use().set(U).set({ uLight: 1 });
+          pi2.setInt('uMode', 0);
+          // build a small instance array for passengers in this coach
+          const passData = new Float32Array(nPass * 20);
+          const sway = Math.sin(sim.time * 3 + i) * 0.05;
+          for (let j = 0; j < nPass; j++) {
+            const o = j * 20;
+            const seatX = (j % 2 === 0 ? -0.8 : 0.8) + sway;
+            const seatY = 1.0 + Math.sin(sim.time * 2 + j * 0.7) * 0.02;
+            const seatZ = -spec.length / 2 + (j / nPass) * spec.length + 2;
+            passData[o] = 0.35; passData[o+1] = 0; passData[o+2] = 0; passData[o+3] = 0;
+            passData[o+4] = 0; passData[o+5] = 0.7; passData[o+6] = 0; passData[o+7] = 0;
+            passData[o+8] = 0; passData[o+9] = 0; passData[o+10] = 0.35; passData[o+11] = 0;
+            passData[o+12] = seatX; passData[o+13] = seatY; passData[o+14] = seatZ; passData[o+15] = 1;
+            passData[o+16] = 0.72; passData[o+17] = 0.78; passData[o+18] = 0.82; passData[o+19] = j;
+          }
+          // use a temporary mesh for passenger instances
+          const passMesh = GpuMesh.from(gl, unitBox(0.35), gl.DYNAMIC_DRAW);
+          passMesh.setInstances(passData, 20, gl.DYNAMIC_DRAW);
+          pl.set({ uModel: M, uLight: 1 - 0.62 * tunnel, uClipZ: 0 });
+          pl.setInt('uMode', 0);
+          passMesh.draw(gl.TRIANGLES);
+          stats.calls++;
+          passMesh.dispose();
+        }
       }
     }
 
@@ -488,6 +557,21 @@ export class RailRenderer {
         inst(this.world.signals.masts, 12);
         inst(this.world.signals.boards, 12);
         inst(this.world.signals.heads, 12);
+      }
+      if (!skip.biome) inst(this.world.biomeProps, 12);
+      // wildlife: update positions each frame, re-upload dynamic instances
+      const an = this.world.animals;
+      if (an && an.list.length && !skip.biome) {
+        updateAnimals(an.list, an.data, dt, this.terrain);
+        an.mesh.setInstances(an.data, 20, this.gl.DYNAMIC_DRAW);
+        inst(an, 12);
+      }
+      // station passengers: show/hide figures based on waiting count
+      const sp = this.world.stationPassengers;
+      if (sp && sp.groups.length && !skip.biome) {
+        updateStationPassengers(sp.groups, sp.data, sim);
+        sp.mesh.setInstances(sp.data, 20, this.gl.DYNAMIC_DRAW);
+        inst(sp, 12);
       }
       pi.setInt('uMode', 2);
       if (!skip.city) inst(this.world.city, 12);
