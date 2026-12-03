@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <defs>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd98a"/>
+      <stop offset="1" stop-color="#ff8f3f"/>
+    </linearGradient>
+  </defs>
+  <!-- sun sitting on the horizon -->
+  <path d="M30 60 A24 24 0 0 1 78 60 Z" fill="url(#sun)"/>
+  <!-- horizon -->
+  <path d="M20 60 H88" stroke="#ffb454" stroke-width="3" stroke-linecap="round"/>
+  <!-- rails converging on the horizon -->
+  <path d="M54 60 L32 88 M54 60 L76 88" stroke="#ffb454" stroke-width="4" stroke-linecap="round" fill="none"/>
+  <path d="M46.5 68 H61.5 M41.5 75 H66.5 M36 82.5 H72" stroke="#ffb454" stroke-width="2.4" stroke-linecap="round" opacity="0.8"/>
+  <!-- headlamp on the horizon -->
+  <circle cx="54" cy="52" r="5" fill="#0b0f17"/>
+  <circle cx="54" cy="52" r="2.4" fill="#00b4ff"/>
+</svg>

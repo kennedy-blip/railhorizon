@@ -1,0 +1,29 @@
+#version 300 es
+precision highp float;
+//#include common
+in vec2 vNdc;
+out vec4 frag;
+uniform mat4 uInvViewProj;
+uniform float uStars;
+void main() {
+  vec4 p = uInvViewProj * vec4(vNdc, 1.0, 1.0);
+  vec3 dir = normalize(p.xyz / p.w - uCamPos);
+  vec3 col = skyBase(dir);
+  float sd = max(dot(dir, uSunDir), 0.0);
+  col += uSunColor * (smoothstep(0.9993, 0.9998, sd) * 5.0 + pow(sd, 90.0) * 0.42 + pow(sd, 9.0) * 0.14);
+  if (uStars > 0.01 && dir.y > 0.0) {
+    vec2 g = floor(dir.xz / (dir.y + 0.35) * 190.0);
+    float h = hash12(g);
+    col += vec3(0.85, 0.9, 1.0) * step(0.9965, h) * uStars * smoothstep(0.02, 0.3, dir.y) * (0.5 + 0.5 * fract(h * 731.0));
+  }
+  if (dir.y > 0.0) {
+    vec2 uv = dir.xz / (dir.y + 0.13) * 1.3 + uTime * vec2(0.0035, 0.0012);
+    float d = fbm2(uv);
+    float cov = smoothstep(0.92 - uCloud * 0.62, 1.12 - uCloud * 0.5, d + 0.22);
+    vec3 lit = uHorizon * 0.75 + uSunColor * 0.22;
+    vec3 shade = uAmbSky * 1.25 + uAmbGround * 0.5;
+    vec3 cc = mix(shade, lit, clamp(0.35 + 0.65 * pow(sd, 2.0), 0.0, 1.0));
+    col = mix(col, cc, cov * smoothstep(0.0, 0.2, dir.y) * 0.88);
+  }
+  frag = vec4(tonemap(col), 1.0);
+}
