@@ -489,7 +489,7 @@ function onKeyDown(e) {
       nextCamera();
       break;
     case 'KeyO':
-      setAutopilot(!p.ai);
+      api.setAutopilot(!p.ai);
       break;
     case 'KeyN':
       settings.minimap = !settings.minimap;
