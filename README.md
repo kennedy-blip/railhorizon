@@ -9,7 +9,8 @@ Vue 3 + Vite, a WebGL2 renderer written for this project (no 3D engine), plain J
 
 | | |
 |---|---|
-| Android app (APK) | [rail-horizon.apk](https://github.com/kennedy-blip/railhorizon/raw/v1.0.0/public/rail-horizon.apk) — one tap, no store |
+| Web app | <https://rail-horizon.vercel.app> |
+| Android app (APK) | [rail-horizon.apk](https://rail-horizon.vercel.app/rail-horizon.apk) — one tap, no store |
 | Releases | <https://github.com/kennedy-blip/railhorizon/releases> |
 
 The main menu has a **Download Android app** button that starts the APK download. The same link is
