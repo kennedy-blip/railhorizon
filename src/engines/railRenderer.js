@@ -564,14 +564,18 @@ export class RailRenderer {
       if (an && an.list.length && !skip.biome) {
         updateAnimals(an.list, an.data, dt, this.terrain);
         an.mesh.setInstances(an.data, 20, this.gl.DYNAMIC_DRAW);
-        inst(an, 12);
+        an.mesh.draw(gl.TRIANGLES);
+        stats.calls++;
+        stats.tris += an.list.length * 12;
       }
       // station passengers: show/hide figures based on waiting count
       const sp = this.world.stationPassengers;
       if (sp && sp.groups.length && !skip.biome) {
         updateStationPassengers(sp.groups, sp.data, sim);
         sp.mesh.setInstances(sp.data, 20, this.gl.DYNAMIC_DRAW);
-        inst(sp, 12);
+        sp.mesh.draw(gl.TRIANGLES);
+        stats.calls++;
+        stats.tris += (sp.data.length / 20) * 12;
       }
       pi.setInt('uMode', 2);
       if (!skip.city) inst(this.world.city, 12);
