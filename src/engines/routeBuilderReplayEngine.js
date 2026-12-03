@@ -211,7 +211,14 @@ export function solveClothoidRoute(waypoints, opts = {}) {
     }
     if (!corners[n - 1] && pin1 > 0) straight(pin1);
   }
-  if (s > (xs.length - 1) * spacing + 1e-6 || xs.length < 2) emit(0);
+  if (!closed && xs.length >= 2 && s - (xs.length - 1) * spacing < 1) {
+    // an open route ends exactly on its last element; a sample that landed within a metre of the
+    // end is replaced (not duplicated) so the final step keeps a sane length and gradient
+    xs.pop();
+    zs.pop();
+    ks.pop();
+  }
+  if (!closed || s > (xs.length - 1) * spacing + 1e-6 || xs.length < 2) emit(0);
 
   return {
     n: xs.length,

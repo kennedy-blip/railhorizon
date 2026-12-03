@@ -460,11 +460,9 @@ function buildStations(network, terrain) {
         const b = [c0[0] + fw[0] * hw, y0 + f.y, c0[2] + fw[2] * hw];
         const c2 = [b[0], y1 + f.y, b[2]];
         const d = [a[0], y1 + f.y, a[2]];
-        const row = network.stations.indexOf(st);
-        const v0 = row / 5;
-        const v1 = (row + 1) / 5;
-        signs.face(a, b, c2, d, COL.white, 0, [0, v1, 1, v1, 1, v0, 0, v0]);
-        signs.face(b, a, d, c2, COL.white, 0, [0, v1, 1, v1, 1, v0, 0, v0]);
+        const [u0, v0, u1, v1] = signCell(network, st);
+        signs.face(a, b, c2, d, COL.white, 0, [u0, v1, u1, v1, u1, v0, u0, v0]);
+        signs.face(b, a, d, c2, COL.white, 0, [u0, v1, u1, v1, u1, v0, u0, v0]);
         boards.push({ x: c0[0], z: c0[2], station: st.id });
       }
       platforms.push({ station: st.id, lat0, lat1, walk: pf.walk, sA, sB, edge: st.edge, y: mid.y });
@@ -670,25 +668,37 @@ function buildSignals(network) {
   return { masts: new Float32Array(masts), boards: new Float32Array(boards), heads: new Float32Array(heads), ids };
 }
 
+// Station name atlas: 512×128 px cells in two columns (any number of stations).
+const SIGN_COLS = 2;
+const signRows = (network) => Math.max(1, Math.ceil(network.stations.length / SIGN_COLS));
+function signCell(network, st) {
+  const i = Math.max(0, network.stations.indexOf(st));
+  const rows = signRows(network);
+  const col = i % SIGN_COLS;
+  const row = Math.floor(i / SIGN_COLS);
+  return [col / SIGN_COLS, row / rows, (col + 1) / SIGN_COLS, (row + 1) / rows];
+}
 /** Station name atlas drawn with the 2D canvas API (browser only). */
 function buildSignAtlas(network) {
+  const rows = signRows(network);
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 320;
+  canvas.width = 512 * SIGN_COLS;
+  canvas.height = 128 * rows;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#0b1220';
-  ctx.fillRect(0, 0, 512, 320);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   network.stations.forEach((st, i) => {
-    const y = i * 64;
+    const x = (i % SIGN_COLS) * 512;
+    const y = Math.floor(i / SIGN_COLS) * 128;
     ctx.fillStyle = '#101a30';
-    ctx.fillRect(0, y, 512, 64);
+    ctx.fillRect(x, y, 512, 128);
     ctx.fillStyle = '#00e5ff';
-    ctx.fillRect(0, y + 2, 512, 3);
+    ctx.fillRect(x, y + 4, 512, 6);
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '600 30px "Segoe UI", "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText(st.name.toUpperCase(), 256, y + 34, 480);
+    ctx.font = '600 46px "Segoe UI", "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText(st.name.toUpperCase(), x + 256, y + 72, 476);
   });
   return canvas;
 }
