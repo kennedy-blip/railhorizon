@@ -101,6 +101,15 @@ function cue(ev) {
     case 'switch':
       audio.clunk();
       break;
+    case 'announce':
+      audio.announce();
+      break;
+    case 'cargo-delivered':
+      audio.chime();
+      break;
+    case 'ticket-check':
+      audio.blip();
+      break;
     case 'mission-done':
       audio.fanfare();
       break;
@@ -336,6 +345,16 @@ function snapshot() {
   h.tunnel = !!p.head.tunnel;
   h.elapsed = sim.time;
   h.forge = forge ? forge.edge.name : '';
+  // cargo manifest for freight consists
+  if (p.cargoManifest && p.cargoManifest.length) {
+    h.cargo = {
+      total: p.cargoT,
+      delivered: p.cargoDelivered,
+      pending: p.cargoManifest.filter((it) => !it.delivered).map((it) => ({ type: it.type, amount: it.amount, destination: it.destination })),
+    };
+  } else {
+    h.cargo = null;
+  }
   const a = mission.active;
   h.mission =
     state.mode === 'mission' && a
@@ -362,6 +381,50 @@ function applyControls(dt) {
   c.sanding = keys.has('KeyX') || touch.sand || pad.sand;
   c.horn = keys.has('KeyH') || touch.horn || pad.horn;
   if (c.emergency) c.throttle = 0;
+
+  // walking camera controls (only when in walk mode)
+  if (rig.mode === 'walk') {
+    const walkSpeed = 4; // m/s along the train
+    if (keys.has('KeyW') || keys.has('ArrowUp')) rig.walkPos += walkSpeed * dt;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) rig.walkPos -= walkSpeed * dt;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) rig.walkSide = Math.min(1, rig.walkSide + 2 * dt);
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) rig.walkSide = Math.max(-1, rig.walkSide - 2 * dt);
+    // ticket check: E key or click
+    if (keys.has('KeyE') && rig.ticketCooldown <= 0) {
+      doTicketCheck(rig);
+      rig.ticketCooldown = 2.0;
+    }
+    // decay cooldown
+    if (rig.ticketCooldown > 0) rig.ticketCooldown -= dt;
+  }
+}
+
+function doTicketCheck(rig) {
+  const p = sim.player;
+  if (!p) return;
+  // which coach are we in? walkPos / consist length → car index
+  let lenSoFar = 0;
+  let carIdx = 0;
+  for (let i = 0; i < p.vehicles.length; i++) {
+    const v = p.vehicles[i];
+    if (rig.walkPos >= lenSoFar && rig.walkPos < lenSoFar + v.length) {
+      carIdx = i;
+      break;
+    }
+    lenSoFar += v.length;
+  }
+  // only coaches carry passengers (not locos / cabs / freight)
+  const v = p.vehicles[carIdx];
+  const kind = v.kind ?? '';
+  if (kind === 'coach' || kind === 'emu') {
+    const bonus = 25 + Math.floor(Math.random() * 50);
+    sim.cash += bonus;
+    sim.emit('ticket-check', `Ticket checked in coach ${carIdx + 1}: +${bonus} ¤`, {});
+    audio.chime();
+  } else {
+    sim.emit('ticket-check', 'No passengers here — this is not a coach.', {});
+    audio.blip();
+  }
 }
 
 function pollGamepad(dt, c) {

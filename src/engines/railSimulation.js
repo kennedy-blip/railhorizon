@@ -25,8 +25,23 @@ import { TRAINS, VEHICLES, buildConsist, defaultConsist } from './railRollingSto
 const SUBSTEPS = 4;
 const POSE = {};
 const TMP = {};
+function hash(n) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
 const CONDITION = { sunset: 'dry', noon: 'dry', midnightRain: 'rain', blizzard: 'snow', fog: 'fog' };
 const SCHEDULE_KMH = { shinkansen: 130, titan: 62, alpen: 105, vista: 80, aero: 150, zephyr: 110 }; // timetable pace a clean run at the line speed makes
+
+// cargo types: { rate ¤/ton, color }
+const CARGO_TYPES = {
+  fuel: { rate: 14 },
+  ore:  { rate: 10 },
+  goods: { rate: 12 },
+  containers: { rate: 16 },
+  scrap: { rate: 8 },
+};
+const CARGO_BY_CAR = { tanker: 'fuel', hopper: 'ore', boxcar: 'goods', intermodal: 'containers', gondola: 'scrap' };
+const FREIGHT_STATIONS = ['harbor', 'skyport', 'redrock', 'camel'];
 
 function walkAhead(network, path, maxDist, visit) {
   let e = path.edges[path.i];
@@ -92,11 +107,29 @@ export function createSimulation(network) {
     stats: { km: 0, energyKwh: 0, regenKwh: 0, spad: 0, overspeed: 0, maxSpeed: 0, slipTime: 0 },
     _sigT: 0,
     _revenue: 0,
+    // station passenger pools: station id → waiting passengers
+    stationPassengers: new Map(),
+    // passenger regeneration per station per second
+    stationRegen: new Map(),
   };
 
   sim.emit = (type, text, data = {}) => {
     sim.events.push({ type, text, t: sim.time, ...data });
     if (sim.events.length > 64) sim.events.shift();
+  };
+
+  // initialise station passenger pools and regen rates
+  for (const st of network.stations) {
+    sim.stationPassengers.set(st.id, st.size * 6);
+    sim.stationRegen.set(st.id, st.size * 0.4);
+  }
+  sim._lastAnnounce = 0;
+
+  /** Emit a control-centre announcement (heard on the radio and shown on the HUD banner). */
+  sim.announce = (text) => {
+    if (sim.time - sim._lastAnnounce < 6) return; // avoid spam
+    sim._lastAnnounce = sim.time;
+    sim.emit('announce', `Control centre: ${text}`, {});
   };
 
   sim.setWeather = (id, overrides = {}) => {
@@ -164,7 +197,26 @@ export function createSimulation(network) {
       maxSpeed: 0,
       arrived: false,
       spad: 0,
+      // passengers
+      onboard: 0,
+      capacity: built.seats ?? 0,
+      // cargo
+      cargoT: built.cargoT ?? 0,
+      cargoDelivered: 0,
     };
+    // assign cargo manifest to freight cars
+    if (built.cargoT > 0) {
+      tr.cargoManifest = [];
+      let ci = 0;
+      for (const v of built.vehicles) {
+        const ctype = CARGO_BY_CAR[v.id];
+        if (ctype) {
+          const dest = FREIGHT_STATIONS[Math.floor(hash(ci * 13.7) * FREIGHT_STATIONS.length)];
+          tr.cargoManifest.push({ car: v.id, type: ctype, amount: v.cargoT ?? 0, destination: dest, delivered: false });
+        }
+        ci++;
+      }
+    }
     sim.trains.push(tr);
     if (isPlayer) sim.player = tr;
     updatePoses(tr);
@@ -344,6 +396,10 @@ export function createSimulation(network) {
     if (hit) {
       tr.signal = { aspect: sim.aspects.get(hit.sg.id) ?? 'green', dist: hit.dist, id: hit.sg.id, s: hit.sg.s, edge: hit.sg.edge };
     } else tr.signal = { aspect: 'green', dist: Infinity, id: null, s: 0, edge: null };
+    // signal announcement for the player
+    if (tr.isPlayer && hit && tr.signal.aspect === 'red' && (!prev.id || prev.id !== tr.signal.id)) {
+      sim.announce(`Signal ${tr.signal.id} at danger — prepare to stop.`);
+    }
     // SPAD: the previously tracked signal was red and the head has now passed it
     if (tr.isPlayer && prev.id && prev.id !== tr.signal.id && prev.aspect === 'red' && prev.dist < 600 && tr.phys.speed > 0.5 && tr.spadCooldown <= 0) {
       tr.spad++;
@@ -365,6 +421,11 @@ export function createSimulation(network) {
       return false;
     });
     tr.stop = stop;
+    // announce next stop to the player
+    if (tr.isPlayer && stop && !tr._stopAnnounced) {
+      tr._stopAnnounced = true;
+      sim.announce(`Next stop: ${stop.name}.`);
+    }
     // speed limit ahead: the lowest line speed within 1.8 km and the distance to where it starts
     let lim = { limit: tr.head.limit ?? 320, dist: 0 };
     walkAhead(network, tr.path, 1800, (e, s0, dist) => {
@@ -535,13 +596,52 @@ export function createSimulation(network) {
       sim.punctuality = clamp(100 - Math.max(0, late) * 0.55, 0, 100);
       if (tr.atStation && !tr.arrived) {
         tr.arrived = true;
-        const pay = sim._revenue + tr.consist.seats * 6 + tr.consist.cargoT * 1.2;
+        // alight then board passengers at this station
+        const stId = tr.stop.station;
+        const waiting = sim.stationPassengers.get(stId) ?? 0;
+        const alight = Math.floor(tr.onboard * 0.5);
+        tr.onboard -= alight;
+        const board = Math.min(waiting, tr.capacity - tr.onboard);
+        tr.onboard += board;
+        sim.stationPassengers.set(stId, waiting - board + alight);
+        const fare = tr.info.fare ?? 0.35;
+        const pay = sim._revenue + tr.consist.seats * 6 + tr.consist.cargoT * 1.2 + board * 10;
         sim._revenue = 0;
         sim.cash += pay;
         tr.doorTarget = 1;
         tr.dwell = 14;
         const onTime = late <= 0;
         sim.emit('arrival', `${tr.stop.name} — ${onTime ? 'on time' : `${Math.round(late)} s late`} · +${Math.round(pay)} ¤`, { station: tr.stop.station, late });
+        if (board > 0 || alight > 0) {
+          sim.emit('passengers', `${board} boarded, ${alight} alighted at ${tr.stop.name}`, { station: tr.stop.station, board, alight });
+        }
+        // cargo delivery at freight-capable stations
+        if (tr.cargoManifest && tr.cargoManifest.length) {
+          const stId = tr.stop.station;
+          if (FREIGHT_STATIONS.includes(stId)) {
+            let cargoPay = 0;
+            for (const item of tr.cargoManifest) {
+              if (!item.delivered && item.destination === stId) {
+                item.delivered = true;
+                const rate = CARGO_TYPES[item.type]?.rate ?? 10;
+                cargoPay += item.amount * rate;
+                tr.cargoDelivered += item.amount;
+              }
+            }
+            if (cargoPay > 0) {
+              sim.cash += cargoPay;
+              sim.emit('cargo-delivered', `Cargo delivered at ${tr.stop.name}: +${Math.round(cargoPay)} ¤`, { station: stId, pay: cargoPay });
+            }
+            // reassign manifest when all delivered
+            if (tr.cargoManifest.every((it) => it.delivered)) {
+              for (const item of tr.cargoManifest) {
+                item.delivered = false;
+                item.destination = FREIGHT_STATIONS[Math.floor(hash(item.amount * 7.3 + sim.time) * FREIGHT_STATIONS.length)];
+              }
+              sim.announce(`Freight manifest reassigned — new cargo run available.`);
+            }
+          }
+        }
       }
     }
     if (tr.dwell > 0) {
@@ -549,6 +649,7 @@ export function createSimulation(network) {
       if (tr.dwell <= 0) {
         tr.doorTarget = 0;
         tr.arrived = false;
+        tr._stopAnnounced = false;
         if (tr.stop) tr.served.set(`${tr.stop.edge}:${tr.stop.s}`, tr.odometer);
       }
     }
@@ -557,6 +658,28 @@ export function createSimulation(network) {
   sim.step = (dt) => {
     dt = Math.min(dt, 0.05);
     sim.time += dt;
+    // regenerate waiting passengers at stations
+    for (const [stId, waiting] of sim.stationPassengers) {
+      const regen = sim.stationRegen.get(stId) ?? 0;
+      sim.stationPassengers.set(stId, Math.min(waiting + regen * dt, 240));
+    }
+    // periodic control-centre dispatch announcements
+    const ply = sim.player;
+    if (ply) {
+      sim._dispatchT = (sim._dispatchT ?? 0) + dt;
+      if (sim._dispatchT > 80) {
+        sim._dispatchT = 0;
+        const msgs = [
+          'All trains, proceed with caution.',
+          'Signal clearance granted on the Desert Line.',
+          'Weather advisory: expect reduced visibility ahead.',
+          'Freight priority on the Skyport Line.',
+          'Track workers near Red-Rock Junction — observe all speed limits.',
+        ];
+        const i = Math.floor((sim.time * 2.7) % msgs.length);
+        sim.announce(msgs[i]);
+      }
+    }
     for (const tr of sim.trains) if (tr.ai) aiControl(tr, dt);
     for (const tr of sim.trains) stepTrain(tr, dt);
     sim._sigT -= dt;

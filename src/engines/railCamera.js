@@ -12,6 +12,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const CAMERA_MODES = [
   { id: 'chase', label: 'Chase', hint: 'Over the roof' },
   { id: 'cab', label: 'Cab', hint: 'Driver’s eye' },
+  { id: 'walk', label: 'Walk', hint: 'Aisle & platform (WASD)' },
   { id: 'lineside', label: 'Lineside', hint: 'Trackside pan' },
   { id: 'aerial', label: 'Aerial', hint: 'Helicopter' },
   { id: 'cinema', label: 'Cinema', hint: 'Slow orbit' },
@@ -95,6 +96,14 @@ export class CameraRig {
     this.clip = Infinity;
     this.side = 1;
     this.line = null;
+    // walking camera state
+    this.walkPos = 0;   // metres along the train from the head (0 = cab, increasing backward)
+    this.walkSide = 0;  // -1 left aisle seat, 0 centre aisle, +1 right
+    this.walkYaw = 0;
+    this.walkPitch = 0;
+    this.walkInside = true;
+    this.ticketCooldown = 0;
+    this.walkTarget = null; // {x,y,z} when stepping off onto a platform
   }
 
   get label() {
@@ -111,6 +120,12 @@ export class CameraRig {
     } else if (id === 'cab') {
       this.tYaw = 0;
       this.tPitch = 0;
+    } else if (id === 'walk') {
+      this.walkInside = true;
+      this.walkPos = 0;
+      this.walkSide = 0;
+      this.walkYaw = 0;
+      this.walkPitch = 0;
     } else if (id === 'aerial') {
       this.tYaw = 0.55;
       this.tPitch = 0.72;
@@ -134,6 +149,9 @@ export class CameraRig {
     if (this.mode === 'cab') {
       this.tYaw = clamp(this.tYaw + dx * 0.0035, -1.45, 1.45);
       this.tPitch = clamp(this.tPitch - dy * 0.0035, -0.45, 0.55);
+    } else if (this.mode === 'walk') {
+      this.walkYaw = clamp(this.walkYaw + dx * 0.003, -3.0, 3.0);
+      this.walkPitch = clamp(this.walkPitch - dy * 0.003, -1.0, 1.0);
     } else if (this.mode === 'lineside') {
       this.tYaw = clamp(this.tYaw + dx * 0.0035, -0.9, 0.9);
     } else {
@@ -207,6 +225,62 @@ export class CameraRig {
       fov = 64 + Math.min(10, speed * 0.1);
       near = 0.3;
       this.clip = cab.clip ? cab.z - 0.25 : Infinity;
+    } else if (this.mode === 'walk') {
+      // walk inside the train aisle: position the camera along the train,
+      // facing forward/backward through the cars
+      const nCars = tr.vehicles.length;
+      const totalLen = tr.consist.length;
+      // clamp walkPos to the train length
+      if (this.walkPos < 0) this.walkPos = 0;
+      if (this.walkPos > totalLen) this.walkPos = totalLen;
+      // interpolate the pose along the train: sample between vehicle centres
+      // use the head basis plus the car length offset along the forward axis
+      let lenSoFar = 0;
+      let bx = b.px, by = b.py, bz = b.pz;
+      let bfx = b.fx, bfy = b.fy, bfz = b.fz;
+      let bux = b.ux, buy = b.uy, buz = b.uz;
+      let blx = b.lx, bly = b.ly, blz = b.lz;
+      for (let i = 0; i < nCars; i++) {
+        const v = tr.vehicles[i];
+        const half = v.length / 2;
+        const carStart = lenSoFar;
+        const carEnd = lenSoFar + v.length;
+        if (this.walkPos >= carStart && this.walkPos <= carEnd) {
+          const t = (this.walkPos - carStart) / v.length;
+          const ob = vehicleBasis(tr.pose, i, B2);
+          bx = ob.px; by = ob.py; bz = ob.pz;
+          bfx = ob.fx; bfy = ob.fy; bfz = ob.fz;
+          bux = ob.ux; buy = ob.uy; buz = ob.uz;
+          blx = ob.lx; bly = ob.ly; blz = ob.lz;
+          // offset from car centre toward walkPos
+          const along = (t - 0.5) * v.length;
+          bx += bfx * along; by += bfy * along; bz += bfz * along;
+          // side offset (aisle seats)
+          bx += blx * this.walkSide * 0.9; by += bly * this.walkSide * 0.9; bz += blz * this.walkSide * 0.9;
+          break;
+        }
+        lenSoFar = carEnd;
+      }
+      // eye height ~1.6 m above rail
+      const eyeY = by + 1.6;
+      // facing direction: yaw rotates around up, pitch tilts
+      const cy = Math.cos(this.walkYaw);
+      const sy = Math.sin(this.walkYaw);
+      const cp = Math.cos(this.walkPitch);
+      const sp = Math.sin(this.walkPitch);
+      const dx = bfx * cy + blx * sy;
+      const dy = bfy * cy + bly * sy;
+      const dz = bfz * cy + blz * sy;
+      ex = bx; ey = eyeY; ez = bz;
+      tx = bx + (dx * cp + bux * sp) * 40;
+      ty = eyeY + (dy * cp + buy * sp) * 40;
+      tz = bz + (dz * cp + buz * sp) * 40;
+      ux = bux; uy = buy; uz = buz;
+      fov = 62;
+      near = 0.25;
+      this.clip = Infinity;
+      // walking is indoor (inside the coaches)
+      this.indoor = this.walkInside ? 1 : 0;
     } else if (this.mode === 'lineside' && !tunnel) {
       let L = this.line;
       if (L) {
