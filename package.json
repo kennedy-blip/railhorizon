@@ -1,0 +1,34 @@
+{
+  "name": "rail-horizon-transcontinental",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RAIL-HORIZON: TRANSCONTINENTAL — WebGL2 rail simulation, dispatch missions and a route builder (Vue 3 + Vite), with an Android APK build.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "test:engines": "node scripts/verify-engines.mjs",
+    "apk:bundle": "node scripts/bundle-apk.mjs",
+    "test:missions": "node scripts/verify-missions.mjs",
+    "test": "node scripts/verify-engines.mjs && node scripts/verify-missions.mjs",
+    "test:renderer": "node scripts/verify-renderer.mjs",
+    "apk": "node scripts/bundle-apk.mjs",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "puppeteer-core": "^26.0.0",
+    "vite": "^6.0.7"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}
