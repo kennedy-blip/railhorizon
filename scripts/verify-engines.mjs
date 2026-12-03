@@ -457,9 +457,9 @@ check('six missions start with a valid consist and objective', () => {
   }
 });
 
-check('rolling stock: four playable trains', () => {
+check('rolling stock: six playable trains', () => {
   const ids = Object.keys(TRAINS);
-  assert(ids.length === 4, `${ids.length} trains`);
+  assert(ids.length === 6, `${ids.length} trains`);
   const out = [];
   for (const id of ids) {
     const c = buildConsist(defaultConsist(id));

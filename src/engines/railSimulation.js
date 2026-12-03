@@ -26,7 +26,7 @@ const SUBSTEPS = 4;
 const POSE = {};
 const TMP = {};
 const CONDITION = { sunset: 'dry', noon: 'dry', midnightRain: 'rain', blizzard: 'snow', fog: 'fog' };
-const SCHEDULE_KMH = { shinkansen: 130, titan: 62, alpen: 105, vista: 80 }; // timetable pace a clean run at the line speed makes
+const SCHEDULE_KMH = { shinkansen: 130, titan: 62, alpen: 105, vista: 80, aero: 150, zephyr: 110 }; // timetable pace a clean run at the line speed makes
 
 function walkAhead(network, path, maxDist, visit) {
   let e = path.edges[path.i];

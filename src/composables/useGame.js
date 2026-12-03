@@ -564,6 +564,7 @@ const api = {
   VEHICLES,
   FREIGHT_CARS,
   CONSIST_RULES,
+  LOCO_IDS,
   WEATHER_PRESETS,
   CAMERA_MODES,
   get network() {

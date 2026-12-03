@@ -12,7 +12,7 @@ const { settings } = useSettings();
 const s = game.state;
 const setup = s.setup;
 const rule = computed(() => game.CONSIST_RULES[setup.trainId]);
-const cars = computed(() => (setup.trainId === 'shinkansen' ? setup.consist.length : setup.consist.filter((v) => !['titan', 'alpen4449', 'vista_steam', 'vista_tender'].includes(v)).length));
+const cars = computed(() => (game.TRAINS[setup.trainId]?.kind === 'emu' ? setup.consist.length : setup.consist.filter((v) => !game.LOCO_IDS.includes(v)).length));
 const locos = computed(() => setup.consist.filter((v) => v === 'titan').length);
 const summary = computed(() => game.consistSummary());
 const stations = computed(() => game.stations());
