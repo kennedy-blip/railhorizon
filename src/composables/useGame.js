@@ -17,6 +17,7 @@ import { useSettings } from './useSettings.js';
 import { useVault } from './useVault.js';
 
 const STEP = 1 / 60;
+const NOTCH_COUNT = 8;
 const { settings } = useSettings();
 const vault = useVault();
 
@@ -270,7 +271,8 @@ function updateAudio(dt) {
     active: live && !state.paused && !!tr,
     kind: tr ? (tr.vehicles[0].sound ?? 'emu') : 'emu',
     speed: tr ? tr.phys.speed : 0,
-    throttle: tr ? tr.controls.throttle : 0,
+    throttle: tr ? tr.phys.throttle : 0,
+    dynamicBrake: tr ? tr.controls.dynamicBrake : 0,
     powerKw: tr ? tr.phys.powerKw ?? 0 : 0,
     brakeKn: tr ? tr.phys.brakeKn ?? 0 : 0,
     slipping: tr ? !!tr.phys.slipping : false,
@@ -299,8 +301,13 @@ function snapshot() {
   h.speed = p.speedKmh;
   h.limit = p.limitKmh;
   h.limitAhead = p.limitAhead ? { limit: p.limitAhead.limit, dist: p.limitAhead.dist } : null;
-  h.throttle = p.controls.throttle;
+  h.throttle = ph.throttle;          // derived from notch inside physics
+  h.notch = p.controls.notch;
   h.brake = p.controls.brake;
+  h.independentBrake = p.controls.independentBrake;
+  h.dynamicBrake = p.controls.dynamicBrake;
+  h.dynamicKn = ph.dynamicKn;
+  h.independentKn = ph.independentKn;
   h.emergency = p.controls.emergency;
   h.reverser = p.controls.reverser;
   h.bp = ph.bp[0];
@@ -372,15 +379,15 @@ function applyControls(dt) {
   const down = keys.has('KeyS') || keys.has('ArrowDown');
   const apply = keys.has('KeyD') || keys.has('ArrowRight');
   const release = keys.has('KeyA') || keys.has('ArrowLeft');
-  if (touch.throttle != null) c.throttle = touch.throttle;
-  else if (up) c.throttle = Math.min(1, c.throttle + 0.75 * dt);
-  else if (down) c.throttle = Math.max(0, c.throttle - 1.1 * dt);
+  // notch-based throttle: W/S step one notch at a time (edge-triggered in onKeyDown)
+  if (touch.throttle != null) c.notch = Math.round(touch.throttle * NOTCH_COUNT);
+  // train brake handle: D/A ramp continuously (0–1)
   if (touch.brake != null) c.brake = touch.brake;
   else if (apply) c.brake = Math.min(1, c.brake + 0.85 * dt);
   else if (release) c.brake = Math.max(0, c.brake - 1.1 * dt);
   c.sanding = keys.has('KeyX') || touch.sand || pad.sand;
   c.horn = keys.has('KeyH') || touch.horn || pad.horn;
-  if (c.emergency) c.throttle = 0;
+  if (c.emergency) { c.notch = 0; c.throttle = 0; }
 
   // walking camera controls (only when in walk mode)
   if (rig.mode === 'walk') {
@@ -529,6 +536,21 @@ function onKeyDown(e) {
     case 'Space':
       toggleEmergency();
       break;
+    case 'KeyW':
+      // throttle notch up
+      if (!p.controls.emergency) {
+        p.controls.notch = Math.min(NOTCH_COUNT, p.controls.notch + 1);
+        p.controls.emergency = false;
+        audio.clunk();
+        pushFeed('info', `Notch ${p.controls.notch}`);
+      }
+      break;
+    case 'KeyS':
+      // throttle notch down
+      p.controls.notch = Math.max(0, p.controls.notch - 1);
+      audio.clunk();
+      pushFeed('info', `Notch ${p.controls.notch}`);
+      break;
     case 'KeyR':
       if (Math.abs(p.phys.speed) < 0.5) {
         p.controls.reverser = -p.controls.reverser;
@@ -559,6 +581,27 @@ function onKeyDown(e) {
       break;
     case 'KeyV':
       saveReplay();
+      break;
+    case 'KeyBracketRight':
+      // dynamic brake up
+      if (p.vehicles.some((v) => v.dynamicBrake)) {
+        p.controls.dynamicBrake = Math.min(1, p.controls.dynamicBrake + 0.125);
+        p.controls.notch = 0;
+        audio.clunk();
+        pushFeed('info', `Dynamic brake ${Math.round(p.controls.dynamicBrake * 100)}%`);
+      } else pushFeed('warn', 'No dynamic brake on this consist');
+      break;
+    case 'KeyBracketLeft':
+      // dynamic brake down
+      p.controls.dynamicBrake = Math.max(0, p.controls.dynamicBrake - 0.125);
+      audio.clunk();
+      pushFeed('info', `Dynamic brake ${Math.round(p.controls.dynamicBrake * 100)}%`);
+      break;
+    case 'Backslash':
+      // independent brake (loco only) — step up/down
+      p.controls.independentBrake = p.controls.independentBrake > 0 ? 0 : 1;
+      audio.clunk();
+      pushFeed('info', `Independent brake ${p.controls.independentBrake ? 'APPLIED' : 'RELEASED'}`);
       break;
     default:
       if (/^Digit[1-5]$/.test(e.code)) {
@@ -823,7 +866,7 @@ const api = {
       consist: { ids: data.consist, seats: 0, cargoT: 0 },
       pose: new Float32Array(vehicles.length * 7),
       phys: { speed: 0, slipping: false, sliding: false, maxCouplerKn: 0, powerKw: 0, brakeKn: 0, energyKwh: 0 },
-      controls: { throttle: 0, sanding: false, lights: true, horn: false },
+      controls: { throttle: 0, sanding: false, lights: true, horn: false, notch: 0, independentBrake: 0, dynamicBrake: 0 },
       head: {},
       path: null,
       isPlayer: true,

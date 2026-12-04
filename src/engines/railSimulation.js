@@ -19,7 +19,7 @@ import {
   BIOMES,
 } from './railNetworkModel.js';
 import { edgeSample, edgeFrame, clamp, lerp, WEATHER_PRESETS, resolveEnvironment } from './routeBuilderReplayEngine.js';
-import { TrainPhysics } from './adhesionDavisPhysics.js';
+import { TrainPhysics, notchToThrottle } from './adhesionDavisPhysics.js';
 import { TRAINS, VEHICLES, buildConsist, defaultConsist } from './railRollingStock.js';
 
 const SUBSTEPS = 4;
@@ -172,7 +172,7 @@ export function createSimulation(network) {
       path,
       isPlayer,
       ai,
-      controls: { throttle: 0, reverser: 1, brake: 0, emergency: false, sanding: false, tc: info.tractionControl, horn: false, lights: true, wipers: false },
+      controls: { throttle: 0, reverser: 1, brake: 0, emergency: false, sanding: false, tc: info.tractionControl, horn: false, lights: true, wipers: false, notch: 0, independentBrake: 0, dynamicBrake: 0 },
       doors: 0,
       doorTarget: 0,
       head: {},
@@ -465,9 +465,10 @@ export function createSimulation(network) {
 
   function aiControl(tr, dt) {
     const { phys, controls, ai } = tr;
+    const setThrottle = (t) => { controls.notch = Math.round(Math.max(0, Math.min(1, t)) * 8); controls.throttle = t; };
     if (ai.dwell > 0) {
       ai.dwell -= dt;
-      controls.throttle = 0;
+      setThrottle(0);
       controls.brake = 0.7;
       if (ai.dwell <= 0) {
         tr.doorTarget = 0;
@@ -490,7 +491,7 @@ export function createSimulation(network) {
       if (tr.stop.dist < 3 && Math.abs(phys.speed) < 0.2) {
         ai.dwell = ai.stopDwell ?? 22;
         tr.doorTarget = 1;
-        controls.throttle = 0;
+        setThrottle(0);
         controls.brake = 0.7;
         return;
       }
@@ -498,16 +499,16 @@ export function createSimulation(network) {
     const v = phys.speed;
     const err = target - v;
     if (target < 0.25 && Math.abs(v) < 0.6) {
-      controls.throttle = 0;
+      setThrottle(0);
       controls.brake = 0.7;
     } else if (err > 0.4) {
-      controls.throttle = clamp(err * 0.5, 0.05, 1);
+      setThrottle(clamp(err * 0.5, 0.05, 1));
       controls.brake = 0;
     } else if (err < -0.4) {
-      controls.throttle = 0;
+      setThrottle(0);
       controls.brake = clamp(-err * 0.3, 0.05, 1);
     } else {
-      controls.throttle = 0.06;
+      setThrottle(0.06);
       controls.brake = 0;
     }
     controls.sanding = phys.slipping;
@@ -518,9 +519,16 @@ export function createSimulation(network) {
     const { phys, path, controls } = tr;
     // door interlock: no traction with doors open
     const interlock = tr.doors > 0.03 || tr.doorTarget > 0;
-    phys.throttle = interlock ? 0 : controls.throttle;
+    // notch-based throttle: interlock zeroes it with doors open
+    // Back-compat: legacy code sets controls.throttle; convert to notch.
+    // Explicit throttle > 0 always wins over a stale notch value.
+    let notch = controls.throttle > 0 ? Math.round(controls.throttle * 8) : (controls.notch ?? 0);
+    phys.notch = interlock ? 0 : notch;
+    phys.throttle = notchToThrottle(phys.notch); // keep throttle in sync with notch
     phys.reverser = controls.reverser;
     phys.brakeHandle = controls.brake;
+    phys.independentBrake = controls.independentBrake;
+    phys.dynamicBrake = controls.dynamicBrake;
     phys.emergency = controls.emergency;
     phys.sanding = controls.sanding;
     phys.tractionControl = controls.tc;

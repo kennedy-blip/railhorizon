@@ -16,6 +16,11 @@ const unit = computed(() => (mph.value ? 'mph' : 'km/h'));
 
 const speed = computed(() => Math.round(Math.abs(h.value.speed ?? 0) * k.value));
 const limit = computed(() => Math.round((h.value.limit ?? 0) * k.value));
+const notch = computed(() => h.value.notch ?? 0);
+const dynBrake = computed(() => Math.round((h.value.dynamicBrake ?? 0) * 100));
+const indBrake = computed(() => Math.round((h.value.independentBrake ?? 0) * 100));
+const dynKn = computed(() => Math.round(h.value.dynamicKn ?? 0));
+const indKn = computed(() => Math.round(h.value.independentKn ?? 0));
 const over = computed(() => (h.value.speed ?? 0) > (h.value.limit ?? 0) + 3);
 const limitAhead = computed(() => {
   const a = h.value.limitAhead;
@@ -161,12 +166,15 @@ const pips = computed(() => {
       <div class="panel dash">
         <div class="lever thr">
           <div class="track"><i :style="{ height: `${Math.round((h.throttle ?? 0) * 100)}%` }" /></div>
-          <span>Power {{ Math.round((h.throttle ?? 0) * 100) }}</span>
+          <span>Notch {{ h.notch }}</span>
         </div>
         <div class="speedo" :class="{ over }">
           <div class="v">{{ speed }}</div>
           <div class="u">{{ unit }}</div>
           <div class="gauges">
+            <span>Notch <b>{{ notch }}</b></span>
+            <span>DynB <b>{{ dynBrake }}%</b></span>
+            <span>IndB <b>{{ indBrake }}%</b></span>
             <span>BP <b>{{ Math.round(h.bp ?? 0) }}</b> PSI</span>
             <span>BC <b>{{ Math.round(h.bc ?? 0) }}</b></span>
             <span>Grade <b>{{ (h.grade ?? 0) >= 0 ? '+' : '' }}{{ (h.grade ?? 0).toFixed(1) }}%</b></span>
@@ -174,6 +182,8 @@ const pips = computed(() => {
           </div>
           <div class="gauges">
             <span>Tractive <b>{{ Math.round(h.tractive ?? 0) }}</b> kN</span>
+            <span v-if="dynKn > 0">Dyn <b>{{ dynKn }}</b> kN</span>
+            <span v-if="indKn > 0">Ind <b>{{ indKn }}</b> kN</span>
             <span>Brake <b>{{ Math.round(h.brakeKn ?? 0) }}</b> kN</span>
             <span>Power <b>{{ Math.round((h.power ?? 0) / 100) / 10 }}</b> MW</span>
           </div>
