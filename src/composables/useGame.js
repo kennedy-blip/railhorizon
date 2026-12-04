@@ -653,6 +653,25 @@ function checkMissionEnd() {
   };
   const rec = vault.recordMission(result); // banks the reward in the vault
   bankedBonus = ok ? reward : 0; // the runtime already added the same bonus to sim.cash
+  // career progression
+  if (ok) {
+    const xp = 150 * a.def.difficulty;
+    vault.addXp(xp);
+    result.xp = xp;
+    result.level = vault.vault.profile.level;
+    // unlock the next train when its first mission is done
+    const nextTrain = { 'golden-express': 'alpen', 'titan-heavy-haul': 'vista', 'alpine-panorama': 'aero', 'coastal-steam': 'zephyr', 'gorge-runaway': 'titan', 'transcontinental-dash': null, 'cargo-desert': null, 'shunting-yard': null }[a.id];
+    if (nextTrain && !vault.isUnlocked('trains', nextTrain)) vault.unlock('trains', nextTrain);
+    // unlock weather variants
+    if (a.def.weather === 'fog' && !vault.isUnlocked('weather', 'fog')) vault.unlock('weather', 'fog');
+    if (a.def.weather === 'midnightRain' && !vault.isUnlocked('weather', 'midnightRain')) vault.unlock('weather', 'midnightRain');
+    // achievements
+    if (rec.first) vault.unlockAchievement(`first-${a.id}`, `First completion: ${a.def.title}`);
+    if (rec.newBest) vault.unlockAchievement(`best-${a.id}`, `New best time: ${a.def.title}`);
+    const done = Object.values(vault.vault.missions).filter((m) => m.done > 0).length;
+    if (done >= MISSIONS.length) vault.unlockAchievement('all-missions', 'All missions completed');
+    if (vault.vault.profile.level >= 5) vault.unlockAchievement('veteran', 'Career level 5');
+  }
   result.best = rec.best;
   result.newBest = rec.newBest;
   result.first = rec.first;

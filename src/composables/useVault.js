@@ -20,11 +20,17 @@ function b64ToF32(s) {
 
 function blank() {
   return {
-    v: 1,
-    profile: { cash: 0, km: 0, energyKwh: 0, since: new Date().toISOString() },
+    v: 2,
+    profile: { cash: 0, km: 0, energyKwh: 0, xp: 0, level: 1, since: new Date().toISOString() },
+    unlocks: {
+      trains: ['shinkansen', 'alpen', 'vista', 'aero', 'zephyr', 'titan'],
+      weather: ['sunset', 'noon'],
+      routes: [],
+    },
     missions: {},
     routes: [],
     replays: [],
+    achievements: {},
     log: [],
     updatedAt: new Date().toISOString(),
   };
@@ -82,6 +88,39 @@ export function useVault() {
       vault.profile.km += km;
       vault.profile.energyKwh += kwh;
       touch();
+    },
+    addXp(xp) {
+      if (xp <= 0) return;
+      vault.profile.xp += Math.round(xp);
+      const prev = vault.profile.level;
+      vault.profile.level = 1 + Math.floor(vault.profile.xp / 500);
+      if (vault.profile.level > prev) {
+        log(`Career level ${vault.profile.level} reached`);
+      }
+      touch();
+    },
+    isUnlocked(kind, id) {
+      const list = vault.unlocks[kind];
+      if (!list) return false;
+      return list.includes(id);
+    },
+    unlock(kind, id) {
+      const list = vault.unlocks[kind];
+      if (!list || list.includes(id)) return false;
+      list.push(id);
+      log(`Unlocked ${kind}: ${id}`);
+      touch();
+      return true;
+    },
+    achievementUnlocked(id) {
+      return !!vault.achievements[id];
+    },
+    unlockAchievement(id, text) {
+      if (vault.achievements[id]) return false;
+      vault.achievements[id] = { at: new Date().toISOString(), text };
+      log(`Achievement: ${text}`);
+      touch();
+      return true;
     },
 
     /** Record a mission result; returns { best, newBest, first }. */

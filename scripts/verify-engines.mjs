@@ -436,7 +436,7 @@ check('signals: a train ahead turns the block behind it red', () => {
 
 // ── 4. missions, codecs, replay ──────────────────────────────────────────────
 check('six missions start with a valid consist and objective', () => {
-  assert(MISSIONS.length === 6, `${MISSIONS.length} missions`);
+  assert(MISSIONS.length === 8, `${MISSIONS.length} missions`);
   const out = [];
   for (const m of MISSIONS) {
     const a = missions.start(m.id);
