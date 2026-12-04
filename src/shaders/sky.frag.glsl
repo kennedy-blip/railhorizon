@@ -24,6 +24,7 @@ void main() {
     col += vec3(0.85, 0.9, 1.0) * step(0.997, h) * uStars * smoothstep(0.02, 0.3, dir.y) * (0.5 + 0.5 * fract(h * 731.0));
   }
   if (dir.y > 0.0) {
+    float sd = max(dot(dir, uSunDir), 0.0);
     vec2 uv = dir.xz / (dir.y + 0.13) * 1.3 + uTime * vec2(0.0035, 0.0012);
     float d = fbm2(uv);
     float cov = smoothstep(0.92 - uCloud * 0.62, 1.12 - uCloud * 0.5, d + 0.22);

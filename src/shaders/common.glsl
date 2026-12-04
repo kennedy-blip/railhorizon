@@ -66,7 +66,7 @@ vec3 sunGlow(vec3 dir, vec3 sunDir) {
   float disc = smoothstep(0.9994, 0.9998, sd) * 8.0;
   float glow = pow(sd, 120.0) * 1.6 + pow(sd, 18.0) * 0.4;
   float haze = pow(sd, 6.0) * 0.25;
-  return disc + glow + haze;
+  return vec3(disc + glow + haze);
 }
 /** Directional sun light with slight softening. */
 vec3 sunLight(vec3 normal, vec3 viewDir, float gloss) {
