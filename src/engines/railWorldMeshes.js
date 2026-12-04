@@ -368,6 +368,34 @@ function buildStructures(network, terrain) {
     void gaps;
   }
 
+  // ── trackside fencing on desert and branch lines ──
+  for (const e of network.edgeList) {
+    if (e.kind !== 'branch' && e.biome[2] < 0.5) continue; // desert biome or branch lines
+    const fr = frames(e);
+    let next = 25;
+    for (let i = 0; i < fr.length; i++) {
+      if (fr[i].s < next) continue;
+      next += 25;
+      const f = fr[i];
+      const hl = Math.hypot(f.tx, f.tz) || 1;
+      const lat = -5.6;
+      const fx = f.x + f.rx * lat;
+      const fy = f.y - 0.7;
+      const fz = f.z + f.rz * lat;
+      // post
+      cell(fx, fz).box([fx, fy + 0.55, fz], [-f.rx, 0, -f.rz], [0, 1, 0], [f.tx / hl, 0, f.tz / hl], 0.035, 1.1, 0.035, [70, 66, 62]);
+      // wire runs to the next post
+      if (i + 1 < fr.length) {
+        const g = fr[i + 1];
+        const gh = Math.hypot(g.tx, g.tz) || 1;
+        const gx = g.x + g.rx * lat;
+        const gy = g.y - 0.7;
+        const gz = g.z + g.rz * lat;
+        cell(fx, fz).box([(fx + gx) / 2, fy + 0.45, (fz + gz) / 2], [-f.rx, 0, -f.rz], [0, 1, 0], [f.tx / hl, 0, f.tz / hl], 0.012, 0.05, Math.hypot(gx - fx, gz - fz) / 2, [130, 124, 118]);
+      }
+    }
+  }
+
   // ── mile markers along main and branch lines ──
   for (const e of network.edgeList) {
     if (e.kind !== 'main' && e.kind !== 'branch') continue;
