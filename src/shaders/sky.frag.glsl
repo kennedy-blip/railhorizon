@@ -9,12 +9,19 @@ void main() {
   vec4 p = uInvViewProj * vec4(vNdc, 1.0, 1.0);
   vec3 dir = normalize(p.xyz / p.w - uCamPos);
   vec3 col = skyBase(dir);
-  float sd = max(dot(dir, uSunDir), 0.0);
-  col += uSunColor * (smoothstep(0.9993, 0.9998, sd) * 5.0 + pow(sd, 90.0) * 0.42 + pow(sd, 9.0) * 0.14);
+  // sun disc + glow + haze
+  col += uSunColor * sunGlow(dir, uSunDir);
+  // horizon glow band
+  float hg = smoothstep(0.0, 0.15, dir.y) * (1.0 - smoothstep(0.15, 0.5, dir.y));
+  col += uHorizon * 0.45 * hg;
+  // zenith brightening at night
+  if (uNight > 0.01) {
+    col *= mix(1.0, 0.18, uNight);
+  }
   if (uStars > 0.01 && dir.y > 0.0) {
-    vec2 g = floor(dir.xz / (dir.y + 0.35) * 190.0);
+    vec2 g = floor(dir.xz / (dir.y + 0.35) * 220.0);
     float h = hash12(g);
-    col += vec3(0.85, 0.9, 1.0) * step(0.9965, h) * uStars * smoothstep(0.02, 0.3, dir.y) * (0.5 + 0.5 * fract(h * 731.0));
+    col += vec3(0.85, 0.9, 1.0) * step(0.997, h) * uStars * smoothstep(0.02, 0.3, dir.y) * (0.5 + 0.5 * fract(h * 731.0));
   }
   if (dir.y > 0.0) {
     vec2 uv = dir.xz / (dir.y + 0.13) * 1.3 + uTime * vec2(0.0035, 0.0012);
