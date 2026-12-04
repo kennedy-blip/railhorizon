@@ -367,7 +367,29 @@ function buildStructures(network, terrain) {
     }
     void gaps;
   }
-  return { cells, portals, stats: { viaducts, piers, tunnelMetres } };
+
+  // ── mile markers along main and branch lines ──
+  for (const e of network.edgeList) {
+    if (e.kind !== 'main' && e.kind !== 'branch') continue;
+    const nMarkers = Math.floor(e.length / 1000);
+    for (let m = 1; m <= nMarkers; m++) {
+      const s = m * 1000;
+      if (s < 100 || s > e.length - 100) continue;
+      const f = edgeFrame(e, s, {});
+      const hl = Math.hypot(f.tx, f.tz) || 1;
+      const lat = -4.2; // outside the rails
+      const mx = f.x + f.rx * lat;
+      const my = f.y - 0.9;
+      const mz = f.z + f.rz * lat;
+      // post
+      cell(mx, mz).box([mx, my + 0.6, mz], [-f.rx, 0, -f.rz], [0, 1, 0], [f.tx / hl, 0, f.tz / hl], 0.05, 1.2, 0.05, COL.steel);
+      // number plate (flat, facing the track)
+      cell(mx, mz).box([mx - f.tx / hl * 0.3, my + 1.25, mz - f.tz / hl * 0.3], [-f.rx, 0, -f.rz], [0, 1, 0], [f.tx / hl, 0, f.tz / hl], 0.2, 0.14, 0.02, COL.white);
+      cell(mx, mz).box([mx + f.tx / hl * 0.3, my + 1.25, mz + f.tz / hl * 0.3], [-f.rx, 0, -f.rz], [0, 1, 0], [f.tx / hl, 0, f.tz / hl], 0.2, 0.14, 0.02, COL.white);
+    }
+  }
+
+  return { cells, portals, stats: { viaducts, piers, tunnelMetres, mileMarkers: Math.floor(network.mainline.length / 1000) } };
 }
 
 // ── stations ─────────────────────────────────────────────────────────────────
@@ -465,6 +487,48 @@ function buildStations(network, terrain) {
           c.box([bx + lw[0] * (off + 0.3), by + 0.25, bz + lw[2] * (off + 0.3)], fw, [0, 1, 0], lw, 0.06, 0.45, 0.06, [80, 60, 45]);
           c.box([bx + lw[0] * (off + 0.3), by + 0.25, bz + lw[2] * (off - 0.3)], fw, [0, 1, 0], lw, 0.06, 0.45, 0.06, [80, 60, 45]);
         }
+      }
+      // waiting shelters at intervals along the platform (smaller than the main canopy)
+      for (let s = sA + 18; s < sB - 18; s += 48) {
+        const f = edgeFrame(e, s, {});
+        const lat = lc;
+        const hl = Math.hypot(f.tx, f.tz) || 1;
+        const fw = [f.tx / hl, 0, f.tz / hl];
+        const lw = [-mid.rx, 0, -mid.rz];
+        const sx = f.x + f.rx * lat;
+        const sy = top;
+        const sz = f.z + f.rz * lat;
+        const shedW = 4.6;
+        const shedD = 2.6;
+        const shedH = 3.1;
+        // shelter roof
+        c.box([sx, sy + shedH - 0.14, sz], fw, [0, 1, 0], lw, shedW / 2 + 0.18, 0.14, shedD / 2 + 0.18, [140, 134, 124]);
+        // shelter back wall
+        c.box([sx - lw[0] * (shedW / 2 - 0.1), sy + shedH / 2, sz - lw[2] * (shedW / 2 - 0.1)], fw, [0, 1, 0], lw, 0.1, shedH / 2 - 0.1, shedD / 2, [130, 124, 114]);
+        // shelter posts (four corners)
+        for (const sw of [-1, 1]) {
+          for (const sd of [-1, 1]) {
+            c.box([sx + lw[0] * sw * (shedW / 2 - 0.06), sy + shedH / 2 - 0.25, sz + lw[2] * sw * (shedD / 2 - 0.06)], fw, [0, 1, 0], lw, 0.1, shedH - 0.5, 0.1, [90, 86, 78]);
+          }
+        }
+        // shelter bench under roof
+        c.box([sx + lw[0] * 0.6, sy + 0.5, sz + lw[2] * 0.6], fw, [0, 1, 0], lw, 1.2, 0.14, 0.38, [100, 72, 52]);
+        c.box([sx + lw[0] * 0.6, sy + 1.1, sz + lw[2] * 0.6], fw, [0, 1, 0], lw, 1.2, 0.62, 0.06, [100, 72, 52]);
+      }
+      // trash bins on the platform
+      for (let s = sA + 30; s < sB - 30; s += 60) {
+        const f = edgeFrame(e, s, {});
+        const lat = lat1 - 1.6;
+        const hl = Math.hypot(f.tx, f.tz) || 1;
+        const fw = [f.tx / hl, 0, f.tz / hl];
+        const lw = [-mid.rx, 0, -mid.rz];
+        const tx = f.x + f.rx * lat;
+        const ty = top;
+        const tz = f.z + f.rz * lat;
+        // bin body
+        c.box([tx + lw[0] * 0.1, ty + 0.5, tz + lw[2] * 0.1], fw, [0, 1, 0], lw, 0.12, 0.85, 0.12, [60, 58, 54]);
+        // bin rim
+        c.box([tx + lw[0] * 0.1, ty + 0.95, tz + lw[2] * 0.1], fw, [0, 1, 0], lw, 0.14, 0.08, 0.14, [100, 98, 94]);
       }
       // name boards
       for (let k = 0; k < 3; k++) {
@@ -750,9 +814,13 @@ function buildBiomeProps(network, terrain) {
 
       // ── wildlife ──
       const kinds = BIOME_WILDLIFE[biome];
-      if (kinds && hash(aid * 3.7) > 0.70) {
+      if (kinds && hash(aid * 3.7) > 0.55) {
         const kind = kinds[Math.floor(hash(aid * 15.3) * kinds.length)];
         const spec = WILDLIFE[kind];
+        // herd size: birds in flocks, grazers in small herds, solitary otherwise
+        const isBird = spec.kind === 'bird';
+        const herdSize = isBird ? (3 + Math.floor(hash(aid * 9.7) * 5)) : (2 + Math.floor(hash(aid * 9.7) * 3));
+        const herdYaw = hash(aid * 21.1) * 6.28;
         const off = (hash(aid * 4.9) - 0.5) * 55;
         const lat = 16 + 14 * hash(aid * 6.7);
         const ax = f.x + tx * off + f.rx * lat;
@@ -761,15 +829,30 @@ function buildBiomeProps(network, terrain) {
         if (ah < 1.2 || ah > 240) continue;
         const q = terrain.trackQuery(ax, az, {});
         if (q.hit && q.d < 16) continue;
-        const yaw = hash(aid * 21.1) * 6.28;
-        animalList.push({
-          id: aid++, x: ax, y: ah, z: az, kind, yaw,
-          speed: 0.5 + hash(aid * 2.3) * 1.2, wander: hash(aid * 33.7) * 6.28,
-        });
-        const c = Math.cos(yaw), s = Math.sin(yaw);
-        const sx = spec.size[0], sy = spec.size[1], sz = spec.size[2];
-        const [r, g, b] = spec.color;
-        animalData.push(c * sx, 0, -s * sx, 0, 0, sy, 0, 0, s * sz, 0, c * sz, 0, ax, ah, az, 1, r, g, b, aid);
+
+        const herdLeaderId = aid; // first animal in this herd is the leader
+        for (let m = 0; m < herdSize; m++) {
+          // offset each herd member from the herd centre
+          const mOff = (hash((aid * 131 + m) * 2.3) - 0.5) * (isBird ? 12 : 6);
+          const mLat = (hash((aid * 131 + m) * 5.7) - 0.5) * (isBird ? 10 : 4);
+          const mx = ax + tx * mOff + f.rx * mLat;
+          const mz = az + tz * mOff + f.rz * mLat;
+          const mh = terrain.height(mx, mz);
+          if (mh < 1.2 || mh > 240) continue;
+          const q2 = terrain.trackQuery(mx, mz, {});
+          if (q2.hit && q2.d < 14) continue;
+          const myaw = herdYaw + (hash((aid * 131 + m) * 11.3) - 0.5) * 0.8;
+          animalList.push({
+            id: aid, x: mx, y: mh, z: mz, kind, yaw: myaw,
+            speed: 0.5 + hash(aid * 2.3 + m) * 1.2, wander: hash(aid * 33.7 + m) * 6.28,
+            herd: herdLeaderId, // all members follow the herd leader
+          });
+          aid++;
+          const c = Math.cos(myaw), s = Math.sin(myaw);
+          const sx = spec.size[0], sy = spec.size[1], sz = spec.size[2];
+          const [r, g, b] = spec.color;
+          animalData.push(c * sx, 0, -s * sx, 0, 0, sy, 0, 0, s * sz, 0, c * sz, 0, mx, mh, mz, 1, r, g, b, aid);
+        }
       }
     }
   }
@@ -777,20 +860,52 @@ function buildBiomeProps(network, terrain) {
 }
 
 function updateAnimals(animals, data, dt, terrain) {
+  // build leader lookup for herding
+  const leaders = new Map();
+  for (let i = 0; i < animals.length; i++) {
+    const a = animals[i];
+    if (a.herd === a.id) leaders.set(a.id, a); // leader is its own herd id
+  }
   for (let i = 0; i < animals.length; i++) {
     const a = animals[i];
     const o = i * 20;
     a.wander += (hash(a.id * 7.1 + i) - 0.5) * 1.5 * dt;
-    const sp = a.speed * (0.7 + 0.6 * Math.sin(a.wander));
-    const dx = Math.cos(a.yaw + a.wander * 0.3) * sp * dt;
-    const dz = Math.sin(a.yaw + a.wander * 0.3) * sp * dt;
-    let nx = a.x + dx, nz = a.z + dz;
+
+    // herding: non-leader animals follow their herd leader
+    if (a.herd && a.herd !== a.id) {
+      const leader = leaders.get(a.herd);
+      if (leader) {
+        const ldx = leader.x - a.x;
+        const ldz = leader.z - a.z;
+        const ldist = Math.hypot(ldx, ldz);
+        if (ldist > 8) {
+          a.yaw = Math.atan2(ldx, ldz); // face leader
+          const sp = leader.speed * 1.1 * dt; // slightly faster to catch up
+          a.x += Math.sin(a.yaw) * sp;
+          a.z += Math.cos(a.yaw) * sp;
+        } else {
+          a.yaw = leader.yaw + (hash(a.id * 5.3) - 0.5) * 0.6; // follow leader's heading
+          const sp = leader.speed * (0.5 + 0.5 * Math.sin(a.wander)) * dt;
+          a.x += Math.sin(a.yaw) * sp;
+          a.z += Math.cos(a.yaw) * sp;
+        }
+      }
+    } else {
+      // leader: independent wandering
+      const sp = a.speed * (0.7 + 0.6 * Math.sin(a.wander));
+      const dx = Math.sin(a.yaw + a.wander * 0.3) * sp * dt;
+      const dz = Math.cos(a.yaw + a.wander * 0.3) * sp * dt;
+      a.x += dx; a.z += dz;
+    }
+
+    let nx = a.x, nz = a.z;
     const nh = terrain.height(nx, nz);
     if (nh < 1.0 || nh > 245) { a.yaw += 3.14; continue; }
     const q = terrain.trackQuery(nx, nz, {});
     if (q.hit && q.d < 14) { a.yaw += 1.0; continue; }
     a.x = nx; a.z = nz; a.y = nh;
-    a.yaw += (hash(a.id * 13.1 + i) - 0.5) * 0.8 * dt;
+    if (!a.herd || a.herd === a.id) a.yaw += (hash(a.id * 13.1 + i) - 0.5) * 0.8 * dt;
+
     const spec = WILDLIFE[a.kind];
     const c = Math.cos(a.yaw), s = Math.sin(a.yaw);
     const sx = spec.size[0], sy = spec.size[1], sz = spec.size[2];
