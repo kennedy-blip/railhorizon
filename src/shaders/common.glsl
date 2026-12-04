@@ -61,7 +61,7 @@ vec3 skyBase(vec3 dir) {
   return mix(c, uFogColor, smoothstep(0.02, -0.22, dir.y));
 }
 /** Sun disc with glow and haze. Returns additional sky radiance. */
-vec3 sunGlow(vec3 dir, vec3 sunDir) {
+float sunGlow(vec3 dir, vec3 sunDir) {
   float sd = max(dot(dir, sunDir), 0.0);
   float disc = smoothstep(0.9994, 0.9998, sd) * 8.0;
   float glow = pow(sd, 120.0) * 1.6 + pow(sd, 18.0) * 0.4;
