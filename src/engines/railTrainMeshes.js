@@ -50,12 +50,23 @@ function paintedBody(mb, sections, capColor = DARK) {
 
 function bogie(mb, z, axles = 2, wheelR = 0.46, spacing = 2.5) {
   const len = spacing * (axles - 1) + 1.4;
-  mb.box([0, 0.56, z], X, Y, Z, 1.2, 0.26, len / 2, DARK);
+  const hf = len / 2;
+  mb.box([0, 0.56, z], X, Y, Z, 1.2, 0.26, hf, DARK); // bolster
+  mb.box([0, 0.34, z], X, Y, Z, 1.0, 0.14, hf - 0.2, STEEL); // frame
   for (let a = 0; a < axles; a++) {
     const az = z + (a - (axles - 1) / 2) * spacing;
-    mb.cylinder([-0.82, wheelR, az], [0.82, wheelR, az], 0.09, 6, STEEL, false);
-    for (const s of [-1, 1]) mb.cylinder([s * 0.65, wheelR, az], [s * 0.79, wheelR, az], wheelR, 10, STEEL, true);
+    mb.cylinder([-0.82, wheelR, az], [0.82, wheelR, az], 0.09, 6, STEEL, false); // axle
+    for (const s of [-1, 1]) {
+      mb.cylinder([s * 0.65, wheelR, az], [s * 0.79, wheelR, az], wheelR, 10, STEEL, true); // wheel
+      mb.box([s * 0.88, wheelR + 0.12, az], X, Y, Z, 0.03, 0.14, 0.5, STEEL); // brake hanger
+      mb.cylinder([s * 0.88, wheelR + 0.04, az - 0.14], [s * 0.88, wheelR + 0.04, az + 0.14], 0.035, 6, BLACK); // brake cylinder
+    }
+    if (a < axles - 1) {
+      mb.cylinder([-0.66, wheelR + 0.38, az + spacing / 2], [0.66, wheelR + 0.38, az + spacing / 2], 0.025, 6, STEEL, false); // equalizer beam
+    }
   }
+  // brake pipe along the bogie
+  mb.cylinder([0, 0.62, z - hf + 0.2], [0, 0.62, z + hf - 0.2], 0.022, 6, [150, 40, 30], false);
 }
 
 function couplers(mb, L, y = 0.92) {
@@ -66,6 +77,12 @@ function underframe(mb, L, bogieOffset, y = 0.75) {
   const z0 = -bogieOffset + 2.4;
   const z1 = bogieOffset - 2.4;
   if (z1 - z0 > 1) mb.box([0, y, (z0 + z1) / 2], X, Y, Z, 1.25, 0.3, (z1 - z0) / 2, DARK);
+  // air reservoirs and brake equipment along the underframe
+  for (const s of [-1, 1]) {
+    mb.cylinder([s * 1.05, y + 0.32, z0 + 0.8], [s * 1.05, y + 0.32, z0 + 1.6], 0.14, 8, BLACK, false); // air tank
+    mb.cylinder([s * 1.05, y + 0.32, z1 - 0.8], [s * 1.05, y + 0.32, z1 - 1.6], 0.14, 8, BLACK, false);
+  }
+  mb.cylinder([0, y + 0.28, z0 + 0.6], [0, y + 0.28, z1 - 0.6], 0.02, 6, [120, 120, 120], false); // brake pipe
 }
 
 function pantograph(mb, z, y0, dir = 1) {
