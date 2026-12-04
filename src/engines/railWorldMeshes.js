@@ -446,6 +446,26 @@ function buildStations(network, terrain) {
         }
         void base;
       }
+      // benches along the platform
+      for (let s = sA + 12; s < sB - 12; s += 24) {
+        const f = edgeFrame(e, s, {});
+        const lat = (lat0 + lat1) / 2;
+        const hl = Math.hypot(f.tx, f.tz) || 1;
+        const fw = [f.tx / hl, 0, f.tz / hl];
+        const lw = [-mid.rx, 0, -mid.rz];
+        const bx = f.x + f.rx * lat;
+        const by = top;
+        const bz = f.z + f.rz * lat;
+        // bench seat
+        c.box([bx + lw[0] * 0.62, by + 0.5, bz + lw[2] * 0.62], fw, [0, 1, 0], lw, 1.4, 0.14, 0.42, [110, 80, 60]);
+        // bench backrest
+        c.box([bx + lw[0] * 0.62, by + 1.2, bz + lw[2] * 0.62], fw, [0, 1, 0], lw, 1.4, 0.8, 0.06, [110, 80, 60]);
+        // bench legs
+        for (const off of [-0.6, 0.6]) {
+          c.box([bx + lw[0] * (off + 0.3), by + 0.25, bz + lw[2] * (off + 0.3)], fw, [0, 1, 0], lw, 0.06, 0.45, 0.06, [80, 60, 45]);
+          c.box([bx + lw[0] * (off + 0.3), by + 0.25, bz + lw[2] * (off - 0.3)], fw, [0, 1, 0], lw, 0.06, 0.45, 0.06, [80, 60, 45]);
+        }
+      }
       // name boards
       for (let k = 0; k < 3; k++) {
         const s = cA + ((cB - cA) * (k + 0.5)) / 3;
