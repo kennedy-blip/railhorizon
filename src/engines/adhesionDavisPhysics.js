@@ -21,8 +21,12 @@ export const SANDING_GAIN = 0.4;
 export const BRAKE_PIPE_MAX_PSI = 90;
 export const BRAKE_PIPE_FULL_SERVICE_PSI = 60;
 export const BRAKE_CYLINDER_MAX_PSI = 90;
+export const BRAKE_PIPE_CHARGE_RATE = 12;      // PSI per second recharge
+export const BRAKE_PIPE_SERVICE_REDUCTION = 6; // PSI per service application step
 export const SLIP_KINETIC_LOSS = 0.28;
 export const SAND_USE_PER_SECOND = 1 / 240;
+export const DYNAMIC_BRAKE_MAX_KN = 60;       // kN per powered axle at full dynamic brake
+export const NOTCH_COUNT = 8;                 // power notches
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const approach = (v, target, step) => (v < target ? Math.min(target, v + step) : Math.max(target, v - step));
@@ -60,6 +64,30 @@ export function tractiveEffortN(spec, throttle, speedMs) {
   const fMax = spec.tractiveKn * 1000 * t;
   if (speedMs < 0.5) return fMax;
   return Math.min(fMax, (spec.powerKw * 1000 * t) / speedMs);
+}
+
+/** Map a throttle fraction 0–1 to an integer notch 1–NOTCH_COUNT. */
+export function throttleToNotch(frac) {
+  return Math.min(NOTCH_COUNT, Math.max(0, Math.round(frac * NOTCH_COUNT)));
+}
+
+/** Map an integer notch 1–NOTCH_COUNT back to a throttle fraction. */
+export function notchToThrottle(notch) {
+  return clamp(notch / NOTCH_COUNT, 0, 1);
+}
+
+/** Dynamic brake force in newtons for a dynamic brake fraction and speed in m/s.
+ *  Dynamic brakes are ineffective at very low speed (no motor back-EMF) and fade
+ *  at very high speed (grid/resistor limits). Returns a positive braking force. */
+export function dynamicBrakeN(spec, frac, speedMs) {
+  if (!spec.electric || !spec.dynamicBrake) return 0;
+  const f = clamp(frac, 0, 1);
+  const v = Math.abs(speedMs);
+  if (v < 2) return 0; // needs speed to generate
+  // peak around 15–25 m/s, fall off at high speed
+  const curve = Math.min(1, v / 15) * Math.max(0, 1 - (v - 25) / 60);
+  const axles = spec.adhesiveT / 15; // rough powered-axle count from adhesive weight
+  return DYNAMIC_BRAKE_MAX_KN * 1000 * axles * f * curve;
 }
 
 /** Normalised shoe / disc friction (1.0 at standstill). */
@@ -108,14 +136,18 @@ export class TrainPhysics {
     this.curv = new Float64Array(n);
     this.cant = new Float64Array(n);
     // controls
-    this.throttle = 0;
+    this.throttle = 0;        // 0–1 continuous (from notches)
+    this.notch = 0;           // 0–8 power notch
     this.reverser = 1;
-    this.brakeHandle = 0;
+    this.brakeHandle = 0;     // train brake (air) 0–1
+    this.independentBrake = 0; // loco-only brake 0–1
+    this.dynamicBrake = 0;    // dynamic/regenerative brake 0–1
     this.emergency = false;
     this.sanding = false;
     this.tractionControl = true;
     this.autoHold = false;
     this.electric = specs.some((s) => s.electric);
+    this.poweredCount = specs.filter((s) => s.powered).length;
     // outputs
     this.speed = 0;
     this.accel = 0;
@@ -140,6 +172,8 @@ export class TrainPhysics {
     this.latAcc = 0;
     this.bpTail = BRAKE_PIPE_MAX_PSI;
     this.bcHead = 0;
+    this.dynamicKn = 0;
+    this.independentKn = 0;
     this.length = this.len.reduce((a, b) => a + b, 0);
     this.massT = specs.reduce((a, s) => a + s.massT, 0);
     this.totalMass = this.massT * 1000;
@@ -182,10 +216,22 @@ export class TrainPhysics {
     const cond = env.condition ?? 'dry';
     const sanding = this.sanding && this.sand > 0;
 
-    // ── 1. brake pipe: head end follows the handle, the wave travels down the train ──
-    const target = this.emergency ? 0 : BRAKE_PIPE_MAX_PSI - (BRAKE_PIPE_MAX_PSI - BRAKE_PIPE_FULL_SERVICE_PSI) * clamp(this.brakeHandle, 0, 1);
-    const headRate = target < bp[0] ? (this.emergency ? 30 : 9) : 6;
-    bp[0] = approach(bp[0], target, headRate * dt);
+    // ── 0. controls → derived values ──
+    // Back-compat: if throttle was set directly (legacy API) and no notch is set, convert it.
+    if (this.notch === 0 && this.throttle > 0) this.notch = Math.round(this.throttle * NOTCH_COUNT);
+    this.throttle = notchToThrottle(this.notch); // notch-based throttle
+
+    // ── 1. brake pipe: head end follows the handle, wave travels down the train ──
+    // When the brake handle is released, the pipe recharges toward MAX_PSI.
+    // When applied, it drops toward the service reduction target.
+    const released = this.brakeHandle < 0.05 && !this.emergency;
+    if (released) {
+      bp[0] = approach(bp[0], BRAKE_PIPE_MAX_PSI, BRAKE_PIPE_CHARGE_RATE * dt);
+    } else {
+      const target = this.emergency ? 0 : BRAKE_PIPE_MAX_PSI - (BRAKE_PIPE_MAX_PSI - BRAKE_PIPE_FULL_SERVICE_PSI) * clamp(this.brakeHandle, 0, 1);
+      const headRate = target < bp[0] ? (this.emergency ? 30 : 9) : 6;
+      bp[0] = approach(bp[0], target, headRate * dt);
+    }
     const wave = this.emergency ? 320 : 260; // m/s
     for (let i = 1; i < n; i++) {
       const tau = this.len[i] / wave;
@@ -201,10 +247,12 @@ export class TrainPhysics {
 
     // ── 3. per-vehicle forces ──
     const v0 = dyn.v[0];
-    const holding = this.autoHold && Math.abs(v0) < 0.3 && this.throttle < 0.02 && this.brakeHandle < 0.05 && !this.emergency;
+    const holding = this.autoHold && Math.abs(v0) < 0.3 && this.notch === 0 && this.brakeHandle < 0.05 && !this.emergency;
     let fSum = 0;
     let pSum = 0;
     let bSum = 0;
+    let dynSum = 0;
+    let indSum = 0;
     let maxSlip = 0;
     let sliding = false;
     for (let i = 0; i < n; i++) {
@@ -220,9 +268,9 @@ export class TrainPhysics {
       const mu = adhesionMu(cond, sanding, vKmh);
       if (i === 0) this.mu = mu;
 
-      // traction with adhesion limit, slip and traction control
+      // ── traction with adhesion limit, slip and traction control ──
       let fT = 0;
-      if (spec.powered && this.throttle > 0 && this.reverser !== 0) {
+      if (spec.powered && this.notch > 0 && this.reverser !== 0) {
         const req = tractiveEffortN(spec, this.throttle, Math.abs(v)) * this.reverser;
         const lim = adhesionLimitN(spec, mu);
         const aReq = Math.abs(req);
@@ -238,12 +286,21 @@ export class TrainPhysics {
       traction[i] = fT;
       if (slip[i] > maxSlip) maxSlip = slip[i];
 
+      // ── dynamic / regenerative brake (electric vehicles only) ──
+      const fDyn = spec.powered && spec.electric ? dynamicBrakeN(spec, this.dynamicBrake, v) : 0;
+      const fDynDir = this.reverser >= 0 ? -fDyn : fDyn; // dynamic brake always opposes motion
+      dynSum += fDyn;
+
+      // ── independent brake (locomotives only, direct cylinder pressure) ──
+      const fInd = spec.kind === 'loco' ? spec.maxBrakeKn * 1000 * clamp(this.independentBrake, 0, 1) * shoeFriction(spec.brakeKind, vKmh) : 0;
+      indSum += fInd;
+
       // running resistance + grade
       const r = davisResistanceN(spec.davis, spec.massT, vKmh) + curveResistanceN(spec.massT, curv);
       res[i] = r;
-      drive[i] = fT - gradeResistanceN(spec.massT, grade);
+      drive[i] = fT - gradeResistanceN(spec.massT, grade) - fDyn - fInd;
 
-      // brake force, limited by adhesion (wheel slide protection)
+      // train brake force (air brake from brake cylinders), limited by adhesion (wheel slide protection)
       let fB = brakeForceN(spec, bc[i], vKmh);
       if (holding) fB = Math.max(fB, spec.maxBrakeKn * 1000 * 0.45);
       const slideLimit = 0.95 * mu * spec.massT * 1000 * GRAVITY;
@@ -278,6 +335,8 @@ export class TrainPhysics {
     this.tractiveKn = fSum / 1000;
     this.powerKw = pSum / 1000;
     this.brakeKn = bSum / 1000;
+    this.dynamicKn = dynSum / 1000;
+    this.independentKn = indSum / 1000;
     this.maxSlip = maxSlip;
     this.slipping = maxSlip > 0.08;
     this.sliding = sliding;

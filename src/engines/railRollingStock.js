@@ -21,6 +21,7 @@ function veh(v) {
     powerKw: 0,
     tractiveKn: 0,
     electric: false,
+    dynamicBrake: false,   // can use traction motors as brake (electric/diesel-electric)
     brakeKind: 'iron',
     decel: 0.8,
     bogieOffset: v.length * 0.33,
@@ -53,21 +54,21 @@ const ZEPHYR_PAINT = { body: '#e9d8a6', stripe: '#0f766e', roof: '#8a8f98', unde
 
 export const VEHICLES = Object.freeze({
   // ── Shinkansen-X high-speed EMU ────────────────────────────────────────────
-  sx9_cab: veh({
+    sx9_cab: veh({
     code: 'X', id: 'sx9_cab', name: 'Shinkansen-X Cab Car', shape: 'bulletCab', kind: 'cab',
     length: 26, massT: 54, powered: true, adhesiveT: 42, powerKw: 1000, tractiveKn: 50,
-    electric: true, brakeKind: 'disc', decel: 1.35, davis: { a: 1.3, b: 0.02, c: 0.06 },
+    electric: true, dynamicBrake: true, brakeKind: 'disc', decel: 1.35, davis: { a: 1.3, b: 0.02, c: 0.06 },
     width: 3.36, height: 3.65, paint: SX_PAINT, sound: 'emu', seats: 48,
   }),
   sx9_motor: veh({
     code: 'M', id: 'sx9_motor', name: 'Shinkansen-X Motor Car', shape: 'bulletCar', kind: 'motor',
     length: 25, massT: 56, powered: true, adhesiveT: 52, powerKw: 1600, tractiveKn: 62,
-    electric: true, brakeKind: 'disc', decel: 1.35, davis: { a: 1.3, b: 0.02, c: 0.06 },
+    electric: true, dynamicBrake: true, brakeKind: 'disc', decel: 1.35, davis: { a: 1.3, b: 0.02, c: 0.06 },
     width: 3.36, height: 3.65, paint: SX_PAINT, sound: 'emu', seats: 72,
   }),
   sx9_coach: veh({
     code: 'C', id: 'sx9_coach', name: 'Shinkansen-X Coach', shape: 'bulletCar', kind: 'coach',
-    length: 25, massT: 50, electric: true, brakeKind: 'disc', decel: 1.35,
+    length: 25, massT: 50, electric: true, dynamicBrake: true, brakeKind: 'disc', decel: 1.35,
     davis: { a: 1.3, b: 0.02, c: 0.06 }, width: 3.36, height: 3.65, paint: SX_PAINT, seats: 72,
   }),
   // ── Titan SD90-AC heavy freight diesel ────────────────────────────────────
@@ -106,12 +107,12 @@ export const VEHICLES = Object.freeze({
   alpen4449: veh({
     code: 'A', id: 'alpen4449', name: 'Alpen-4449 Electric', shape: 'locoElectric', kind: 'loco',
     length: 18.5, massT: 84, powered: true, adhesiveT: 84, powerKw: 4500, tractiveKn: 300,
-    electric: true, brakeKind: 'disc', decel: 1.3, davis: { a: 1.7, b: 0.025, c: 0.1 },
+    electric: true, dynamicBrake: true, brakeKind: 'disc', decel: 1.3, davis: { a: 1.7, b: 0.025, c: 0.1 },
     width: 3.0, height: 4.2, tint: '#b91c1c', sound: 'electric', bogieOffset: 5.4,
   }),
   pano_coach: veh({
     code: 'P', id: 'pano_coach', name: 'Panorama Coach', shape: 'coach', kind: 'coach',
-    length: 24.5, massT: 42, electric: true, brakeKind: 'disc', decel: 1.2,
+    length: 24.5, massT: 42, electric: true, dynamicBrake: true, brakeKind: 'disc', decel: 1.2,
     davis: { a: 1.5, b: 0.025, c: 0.05 }, width: 2.95, height: 4.0, paint: ALPEN_PAINT, seats: 52,
   }),
   // ── Vista-Alpine steam special ────────────────────────────────────────────
@@ -128,36 +129,36 @@ export const VEHICLES = Object.freeze({
   }),
   vista_coach: veh({
     code: 'S', id: 'vista_coach', name: 'Vista Coach', shape: 'coach', kind: 'coach',
-    length: 21, massT: 38, brakeKind: 'iron', decel: 0.8, davis: { a: 1.6, b: 0.03, c: 0.05 },
+    length: 21, massT: 38, electric: true, dynamicBrake: true, brakeKind: 'iron', decel: 0.8, davis: { a: 1.6, b: 0.03, c: 0.05 },
     width: 2.95, height: 4.0, paint: VISTA_PAINT, seats: 36,
   }),
   vista_dome: veh({
     code: 'D', id: 'vista_dome', name: 'Vista Panorama Dome', shape: 'dome', kind: 'coach',
-    length: 21, massT: 44, brakeKind: 'iron', decel: 0.8, davis: { a: 1.6, b: 0.03, c: 0.055 },
+    length: 21, massT: 44, electric: true, dynamicBrake: true, brakeKind: 'iron', decel: 0.8, davis: { a: 1.6, b: 0.03, c: 0.055 },
     width: 2.95, height: 4.6, paint: VISTA_PAINT, seats: 30,
   }),
   // ── Aero Express airport EMU (Skyport Line) ────────────────────────────────
   aero_cab: veh({
     code: 'E', id: 'aero_cab', name: 'Aero Express Cab Car', shape: 'bulletCab', kind: 'cab',
     length: 26, massT: 50, powered: true, adhesiveT: 40, powerKw: 1100, tractiveKn: 55,
-    electric: true, brakeKind: 'disc', decel: 1.3, davis: { a: 1.3, b: 0.02, c: 0.06 },
+    electric: true, dynamicBrake: true, brakeKind: 'disc', decel: 1.3, davis: { a: 1.3, b: 0.02, c: 0.06 },
     width: 3.36, height: 3.65, paint: AERO_PAINT, sound: 'emu', seats: 40,
   }),
   aero_car: veh({
     code: 'F', id: 'aero_car', name: 'Aero Express Coach', shape: 'bulletCar', kind: 'coach',
-    length: 24, massT: 46, electric: true, brakeKind: 'disc', decel: 1.3,
+    length: 24, massT: 46, electric: true, dynamicBrake: true, brakeKind: 'disc', decel: 1.3,
     davis: { a: 1.3, b: 0.02, c: 0.06 }, width: 3.36, height: 3.65, paint: AERO_PAINT, seats: 64,
   }),
   // ── Desert Zephyr streamliner (Desert Line) ────────────────────────────────
   zephyr_loco: veh({
     code: 'Z', id: 'zephyr_loco', name: 'Zephyr Electric', shape: 'locoElectric', kind: 'loco',
     length: 18.5, massT: 80, powered: true, adhesiveT: 80, powerKw: 3200, tractiveKn: 220,
-    electric: true, brakeKind: 'disc', decel: 1.25, davis: { a: 1.7, b: 0.025, c: 0.1 },
+    electric: true, dynamicBrake: true, brakeKind: 'disc', decel: 1.25, davis: { a: 1.7, b: 0.025, c: 0.1 },
     width: 3.0, height: 4.2, tint: '#d97706', sound: 'electric', bogieOffset: 5.4,
   }),
   zephyr_coach: veh({
     code: 'Y', id: 'zephyr_coach', name: 'Zephyr Parlour Coach', shape: 'coach', kind: 'coach',
-    length: 23, massT: 42, electric: true, brakeKind: 'disc', decel: 1.15,
+    length: 23, massT: 42, electric: true, dynamicBrake: true, brakeKind: 'disc', decel: 1.15,
     davis: { a: 1.5, b: 0.025, c: 0.05 }, width: 2.95, height: 4.0, paint: ZEPHYR_PAINT, seats: 44,
   }),
 });

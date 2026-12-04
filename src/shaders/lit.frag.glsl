@@ -44,17 +44,17 @@ void main() {
       float glass = step(0.13, seg) * step(seg, 0.87);
       vec3 glassCol = mix(vec3(0.012, 0.02, 0.035), uAmbSky * 0.9, 0.35);
       c = mix(c * 0.9, glassCol, glass);
-      gloss = 0.55 * glass;
-      emissive = glass * (0.05 + 0.5 * uNight) * step(0.35, hash12(floor(vec2(vLocal.z / 1.92 + 0.5, 3.0))));
+      gloss = 0.65 * glass;
+      emissive = glass * (0.05 + 0.6 * uNight) * step(0.35, hash12(floor(vec2(vLocal.z / 1.92 + 0.5, 3.0))));
     }
     if (y > uPaintBands.z && y < uPaintBands.w) c = uPaintStripe;
     if (y < uPaintDims.y) c = uPaintUnder;
     base = c;
-    gloss = max(gloss, 0.12);
+    gloss = max(gloss, 0.15);
   } else if (uMode == 2) {
     float side = 1.0 - step(0.5, abs(N.y));
     vec3 tint = base;
-    base = tint * 0.42;
+    base = tint * 0.4;
     if (side > 0.5) {
       float h = abs(N.x) > abs(N.z) ? vLocal.z : vLocal.x;
       vec2 cell = vec2((h + 500.0) / 3.3, (vLocal.y + vSize.y * 0.5) / 3.5);
@@ -87,12 +87,11 @@ void main() {
     emissive = 0.75;
   }
 
-  float ndl = max(dot(N, uSunDir), 0.0);
-  vec3 amb = mix(uAmbGround, uAmbSky, N.y * 0.5 + 0.5);
+  // contact shadow / ambient occlusion approximation from normal curvature
+  float ao = 1.0 - 0.35 * pow(1.0 - N.y, 2.0);
+  vec3 amb = mix(uAmbGround, uAmbSky, N.y * 0.5 + 0.5) * ao;
   float light = mix(1.0, 0.16, dark) * uLight;
-  vec3 col = base * (amb + uSunColor * ndl) * light;
-  vec3 H = normalize(uSunDir + V);
-  col += uSunColor * pow(max(dot(N, H), 0.0), 48.0) * gloss;
+  vec3 col = base * (amb + sunLight(N, V, gloss)) * light;
   col += uAmbSky * pow(1.0 - max(dot(N, V), 0.0), 3.0) * gloss * 0.6;
   col += base * emissive * (0.7 + 1.5 * uNight);
   col = applyFog(col, vWorld);
