@@ -29,6 +29,7 @@ void main() {
     float cov = smoothstep(0.92 - uCloud * 0.62, 1.12 - uCloud * 0.5, d + 0.22);
     vec3 lit = uHorizon * 0.75 + uSunColor * 0.22;
     vec3 shade = uAmbSky * 1.25 + uAmbGround * 0.5;
+    float sd = max(dot(dir, uSunDir), 0.0);
     vec3 cc = mix(shade, lit, clamp(0.35 + 0.65 * pow(sd, 2.0), 0.0, 1.0));
     col = mix(col, cc, cov * smoothstep(0.0, 0.2, dir.y) * 0.88);
   }
