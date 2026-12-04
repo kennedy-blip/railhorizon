@@ -49,6 +49,7 @@ function pickWeather(id) {
       <div class="stats">
         <div class="stat"><small>Cash</small><b>{{ money(vault.profile.cash) }}</b></div>
         <div class="stat"><small>Distance</small><b>{{ vault.profile.km.toFixed(1) }} km</b></div>
+        <div class="stat"><small>Career</small><b>L{{ vault.profile.level }}</b></div>
         <div class="stat"><small>Missions</small><b>{{ done }}/{{ game.MISSIONS.length }}</b></div>
       </div>
       <nav class="nav">

@@ -2,8 +2,8 @@
  * Single source of truth for the release version: shown in the menu, used for the APK
  * (versionName / versionCode) and for the download link of the Android build.
  */
-export const VERSION = '1.0.0';
-export const VERSION_CODE = 1;
+export const VERSION = '1.1.0';
+export const VERSION_CODE = 2;
 export const APK_NAME = 'rail-horizon.apk';
 /** GitHub repository that hosts the releases (owner / name). */
 export const RELEASE_REPO = 'kennedy-blip/railhorizon';
